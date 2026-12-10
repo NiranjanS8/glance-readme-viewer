@@ -47,8 +47,10 @@
     "files": [
       "!node_modules/**",
       "main.js",
+      "editor.js",
       "preload.js",
       "renderer.js",
+      "quick-open.js",
       "watcher.js",
       "folder.js",
       "theme-init.js",

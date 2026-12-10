@@ -8,12 +8,6 @@ const path = require('path');
 const MARKDOWN_EXTS = new Set(['.md', '.markdown', '.mdown', '.txt']);
 const IGNORED_DIRS = new Set(['node_modules', '.git', 'dist', 'build']);
 
-// Caps keep a runaway folder from turning the scan into a stall. The scan is
-// breadth-first, so what survives a cap is the shallow, useful part of the tree.
-const MAX_DEPTH = 8;
-const MAX_FILES = 5000;
-const MAX_DIRECTORIES = 2000;
-
 // One save can produce several events; a short wait collapses them into one
 // rescan.
 const TREE_DEBOUNCE_MS = 300;
@@ -60,17 +54,10 @@ async function guardPath(root, candidate) {
 
 async function scanMarkdown(root) {
   const files = [];
-  const queue = [{ directory: root, depth: 0 }];
-  let directories = 0;
-  let truncated = false;
-
-  while (queue.length > 0) {
-    if (directories >= MAX_DIRECTORIES) {
-      truncated = true;
-      break;
-    }
-    const { directory, depth } = queue.shift();
-    directories += 1;
+  const queue = [root];
+  // Walk the cached queue by index so very wide trees remain linear.
+  for (let cursor = 0; cursor < queue.length; cursor += 1) {
+    const directory = queue[cursor];
 
     let entries;
     try {
@@ -85,23 +72,18 @@ async function scanMarkdown(root) {
       const absolute = path.join(directory, name);
 
       if (entry.isDirectory()) {
-        if (IGNORED_DIRS.has(name) || depth >= MAX_DEPTH) continue;
-        queue.push({ directory: absolute, depth: depth + 1 });
+        if (IGNORED_DIRS.has(name)) continue;
+        queue.push(absolute);
         continue;
       }
       // Symlinks are skipped: following them can escape the root or loop.
       if (!entry.isFile() || !MARKDOWN_EXTS.has(path.extname(name).toLowerCase())) continue;
-      if (files.length >= MAX_FILES) {
-        truncated = true;
-        queue.length = 0;
-        break;
-      }
       files.push(toPosix(path.relative(root, absolute)));
     }
   }
 
   files.sort();
-  return { files, truncated, limit: MAX_FILES };
+  return { files, truncated: false, limit: 0 };
 }
 
 function ignoredInRoot(root, candidate) {
@@ -133,7 +115,6 @@ function createTreeWatcher({ onChange }) {
     watchedRoot = root;
     watcher = chokidar.watch(root, {
       ignoreInitial: true,
-      depth: MAX_DEPTH,
       ignored: (candidate) => ignoredInRoot(root, candidate)
     });
 

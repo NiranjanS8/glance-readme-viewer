@@ -3,6 +3,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const fs = require('fs/promises');
 const { createFileWatcher } = require('./watcher');
+const { isExecutable, describeEditor, detectEditor, launchEditor } = require('./editor');
 const { createTreeWatcher, guardPath, isInside, scanMarkdown, toPosix } = require('./folder');
 
 const ALLOWED_EXTS = new Set(['.md', '.markdown', '.mdown', '.txt']);
@@ -41,6 +42,8 @@ let settings = {
   reopenLastFolder: true,
   lastFolder: null,
   lastFile: null,
+  editorPath: null,
+  recentFiles: [],
   lastSession: []
 };
 
@@ -173,23 +176,25 @@ const fileWatcher = createFileWatcher({
 
 // A second watcher for the folder tree. It only ever reports "something in the
 // tree changed"; the scan below decides what the tree now looks like.
+async function refreshFolderIndex(root = folderRoot) {
+  if (!root) return;
+  if (root !== folderRoot) return;
+  const scanned = await scanMarkdown(root);
+  if (root !== folderRoot) return; // the folder changed while we scanned
+  folderFiles = scanned.files;
+  folderTruncated = scanned.truncated;
+  folderLimit = scanned.limit;
+  if (!mainWindow) return;
+  mainWindow.webContents.send('folder:changed', {
+    name: folderName,
+    root,
+    files: folderFiles,
+    truncated: folderTruncated,
+    limit: folderLimit
+  });
+}
 const treeWatcher = createTreeWatcher({
-  onChange: async ({ root }) => {
-    if (root !== folderRoot) return;
-    const scanned = await scanMarkdown(root);
-    if (root !== folderRoot) return; // the folder changed while we scanned
-    folderFiles = scanned.files;
-    folderTruncated = scanned.truncated;
-    folderLimit = scanned.limit;
-    if (!mainWindow) return;
-    mainWindow.webContents.send('folder:changed', {
-      name: folderName,
-      root,
-      files: folderFiles,
-      truncated: folderTruncated,
-      limit: folderLimit
-    });
-  }
+  onChange: ({ root }) => refreshFolderIndex(root)
 });
 
 // --- Live reload preference, kept in userData/settings.json ---
@@ -211,6 +216,9 @@ async function loadSettings() {
     reopenLastFolder: stored.reopenLastFolder !== false,
     lastFolder: typeof stored.lastFolder === 'string' ? stored.lastFolder : null,
     lastFile: typeof stored.lastFile === 'string' ? stored.lastFile : null,
+    editorPath: typeof stored.editorPath === 'string' ? stored.editorPath : null,
+    recentFiles: Array.isArray(stored.recentFiles)
+      ? stored.recentFiles.filter((value) => typeof value === 'string').slice(0, 100) : [],
     lastSession: Array.isArray(stored.lastSession)
       ? stored.lastSession.filter((candidate) => typeof candidate === 'string' && candidate.length > 0)
       : []
@@ -259,10 +267,88 @@ function watchTree() {
   }
 }
 
+// Editor actions use main's document state. The renderer supplies only the
+// heading line in reply to a one-shot request, never an executable or file path.
+let detectedEditor = null;
+let editorRequest = null;
+let editorRequestId = 0;
+
+function editorNotice(message) {
+  mainWindow?.webContents.send('editor:notice', message);
+}
+
+function syncEditorMenu() {
+  const menu = Menu.getApplicationMenu();
+  const open = menu?.getMenuItemById('openInEditor');
+  const editor = settings.editorPath ? describeEditor(settings.editorPath) : detectedEditor;
+  if (open) open.label = editor ? `Open in Editor (${editor.name})` : 'Open in Editor';
+  for (const id of ['openInEditor', 'showInExplorer', 'copyFilePath']) {
+    const item = menu?.getMenuItemById(id);
+    if (item) item.enabled = Boolean(activeFilePath);
+  }
+}
+
+function selectedEditor() {
+  if (isExecutable(settings.editorPath)) return describeEditor(settings.editorPath);
+  if (settings.editorPath) {
+    settings.editorPath = null;
+    saveSettings();
+  }
+  if (!detectedEditor || !isExecutable(detectedEditor.executable)) detectedEditor = detectEditor();
+  syncEditorMenu();
+  return detectedEditor;
+}
+
+async function chooseEditor() {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: 'Choose Editor', properties: ['openFile'],
+    filters: [{ name: 'Windows executable', extensions: ['exe'] }]
+  });
+  if (result.canceled || !result.filePaths.length) return;
+  const candidate = path.resolve(result.filePaths[0]);
+  if (!isExecutable(candidate)) {
+    editorNotice('Choose an existing .exe file');
+    return;
+  }
+  settings.editorPath = candidate;
+  await saveSettings();
+  syncEditorMenu();
+}
+
+function requestOpenInEditor() {
+  if (!activeFilePath || !mainWindow) return;
+  editorRequest = { id: ++editorRequestId, filePath: activeFilePath, root: allowedRoot };
+  mainWindow.webContents.send('editor:request-line', editorRequest.id);
+}
+
+async function currentDocumentPath() {
+  const filePath = activeFilePath;
+  if (!filePath) return null;
+  const guarded = await guardPath(allowedRoot, filePath);
+  if (!guarded.ok || filePath !== activeFilePath) return null;
+  const info = await fs.stat(guarded.path).catch(() => null);
+  return info?.isFile() && filePath === activeFilePath ? guarded.path : null;
+}
+
+async function showCurrentInExplorer() {
+  const file = await currentDocumentPath();
+  if (file) shell.showItemInFolder(file);
+  else if (activeFilePath) editorNotice('file not found');
+}
+
+async function copyCurrentFilePath() {
+  const file = await currentDocumentPath();
+  if (file) clipboard.writeText(file);
+  else if (activeFilePath) editorNotice('file not found');
+}
+
 // Every open path (menu, shortcut, dialog, drag-and-drop, sidebar, link) ends
 // up here, so the watcher always follows what the window is showing.
 function setActiveFile(filePath) {
   activeFilePath = filePath;
+  editorRequest = null;
+  editorRequestId += 1;
+  syncEditorMenu();
   activeRelative = allowedRoot ? toPosix(path.relative(allowedRoot, filePath)) : null;
   rememberActiveFile(filePath);
   if (mainWindow) mainWindow.setTitle(`${path.basename(filePath)} — Glance`);
@@ -293,6 +379,8 @@ function setTableOfContents(enabled) {
 async function readDocument(filePath, { root, folder, name, relative }) {
   const content = await fs.readFile(filePath, 'utf8');
   openedPaths.add(filePath);
+  settings.recentFiles = [filePath, ...settings.recentFiles.filter((value) => value !== filePath)].slice(0, 100);
+  saveSettings();
   const leavingFolder = !folder && folderRoot !== null;
   allowedRoot = root;
   folderRoot = folder ? root : null;
@@ -453,6 +541,9 @@ async function openFolder(candidate, preferredFile = null) {
   folderTruncated = scanned.truncated;
   folderLimit = scanned.limit;
   activeFilePath = null;
+  editorRequest = null;
+  editorRequestId += 1;
+  syncEditorMenu();
   activeRelative = null;
   fileWatcher.stop();
   watchTree();
@@ -899,6 +990,21 @@ function buildMenu() {
             }
           }
         },
+        ...(process.platform === 'win32' ? [
+          { type: 'separator' },
+          { id: 'openInEditor', label: settings.editorPath
+              ? `Open in Editor (${describeEditor(settings.editorPath).name})` : 'Open in Editor',
+            accelerator: 'CmdOrCtrl+E', enabled: Boolean(activeFilePath), click: requestOpenInEditor },
+          { id: 'showInExplorer', label: 'Show in Explorer', enabled: Boolean(activeFilePath), click: showCurrentInExplorer },
+          { id: 'copyFilePath', label: 'Copy File Path', enabled: Boolean(activeFilePath), click: copyCurrentFilePath },
+          { label: 'Choose Editor...', click: chooseEditor },
+          { label: 'Use Detected Editor', click: () => {
+            settings.editorPath = null;
+            detectedEditor = null;
+            saveSettings();
+            selectedEditor();
+          } }
+        ] : []),
         { type: 'separator' },
         { role: 'quit' }
       ]
@@ -906,6 +1012,11 @@ function buildMenu() {
     {
       label: 'View',
       submenu: [
+        {
+          label: 'Quick Open',
+          accelerator: 'CmdOrCtrl+P',
+          click: () => mainWindow?.webContents.send('view:quick-open')
+        },
         {
           id: 'back',
           label: 'Back',
@@ -1096,11 +1207,31 @@ ipcMain.handle('toc:get-enabled', () => settings.tableOfContents);
 // The rail's own icon toggles the same persisted preference as the View menu.
 ipcMain.on('toc:set-enabled', (_event, enabled) => setTableOfContents(enabled !== false));
 
+// A stale response cannot launch a different document after navigation.
+ipcMain.on('editor:open', async (event, payload) => {
+  if (process.platform !== 'win32' || event.sender !== mainWindow?.webContents ||
+      !editorRequest || payload?.requestId !== editorRequest.id) return;
+  const request = editorRequest;
+  editorRequest = null;
+  if (request.filePath !== activeFilePath || request.root !== allowedRoot) return;
+  const file = await currentDocumentPath();
+  if (!file || request.id !== editorRequestId || request.filePath !== activeFilePath) {
+    editorNotice('Could not open the editor');
+    return;
+  }
+  const editor = selectedEditor();
+  if (!editor || !await launchEditor(editor, file, payload.line)) {
+    editorNotice('Could not open the editor');
+  }
+});
+
 // --- IPC: open a known path in the session (sidebar, shortcuts, history) ---
 ipcMain.handle('file:read', async (_event, filePath) => {
   if (typeof filePath !== 'string' || filePath.length === 0) return null;
   if (!ALLOWED_EXTS.has(path.extname(filePath).toLowerCase())) return null;
-  const opened = await openPath(filePath);
+  const guarded = await guardPath(path.dirname(filePath), filePath);
+  if (!guarded.ok) return null;
+  const opened = await openPath(guarded.path);
   return opened.status === 'ok' ? opened.document : null;
 });
 
@@ -1125,7 +1256,15 @@ ipcMain.handle('path:open', async (_event, candidate) => {
 });
 
 // --- IPC: a file picked from the folder tree ---
-ipcMain.handle('folder:file', (_event, relative) => openFolderFile(relative));
+ipcMain.handle('folder:file', async (_event, relative) => {
+  const result = await openFolderFile(relative);
+  if (result.status === 'missing') await refreshFolderIndex();
+  return result;
+});
+
+ipcMain.handle('files:recent', () => settings.recentFiles.map((filePath) => ({
+  filePath, name: path.basename(filePath)
+})));
 
 // --- IPC: a relative link inside a rendered document ---
 ipcMain.handle('link:follow', (_event, href) => followLink(href));
@@ -1214,6 +1353,9 @@ ipcMain.on('session:save', (_event, paths) => {
 // --- IPC: renderer closed the active file from the session list ---
 ipcMain.on('file:closed', () => {
   activeFilePath = null;
+  editorRequest = null;
+  editorRequestId += 1;
+  syncEditorMenu();
   activeRelative = null;
   fileWatcher.stop();
   rememberActiveFile(null);

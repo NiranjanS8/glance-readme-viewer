@@ -38,6 +38,53 @@ open with an empty reading pane until you choose a file.
 - `Ctrl/Cmd+Shift+F` searches the open folder, or the files opened this session
   when no folder is open. Click a result to open it at the matching line.
 
+## Quick Open
+
+Use **View > Quick Open** or `Ctrl/Cmd+P` to find a Markdown file by its path.
+Type a few letters, such as `inst` for `install.md`. Letters match in order,
+without regard to case; spaces separate terms, so `api auth` can find
+`docs/api/auth.md`. Each result shows its filename and folder to distinguish
+files with the same name. Up and Down move through the results and wrap at
+the ends. Press `Enter` or click a result to open it.
+
+An empty query shows recently opened files first, then the remaining files
+alphabetically. Up to 50 results appear. Press `Esc` to close and restore
+focus, or click outside to return to the document.
+
+Folder mode searches the cached tree of `.md`, `.markdown`, and `.mdown`
+files. Hidden files and folders, `node_modules`, `dist`, `build`, and symlinks
+are excluded. With live reload enabled, additions, renames, and deletions
+update the list automatically. Without a folder open, Quick Open lists
+Markdown files from the session and recent files; open a folder to search
+its full tree.
+
+## Open in an editor (Windows)
+
+Glance is read-only. Use **File > Open in Editor** or `Ctrl+E` to open the
+current file in your code editor while keeping Glance open. The File menu
+shows the chosen or detected editor's name. This action is disabled when no
+file is open.
+
+On first use, Glance checks standard install locations for VS Code, Cursor,
+VS Code Insiders, VSCodium, Sublime Text, and Notepad++, in that order. If
+none is found, it uses Notepad. It remembers the detected editor and checks
+again if that executable disappears.
+
+Use **File > Choose Editor...** to select an existing `.exe` file. Your choice
+is saved between launches. **File > Use Detected Editor** restores automatic
+selection. If a chosen executable is moved or removed, Glance falls back to
+automatic detection.
+
+VS Code, Cursor, Insiders, VSCodium, Sublime Text, and Notepad++ open at the
+source line of the heading highlighted in the contents rail. At the top of
+the document, or when no contents heading is active, Glance requests line 1.
+Notepad and other custom editors receive just the file path.
+
+Save your edits in the editor to see them in Glance with **View > Live Reload**
+enabled. Glance keeps its reading position. **File > Show in Explorer** reveals
+the current file, and **File > Copy File Path** copies its full path. These
+actions also require an open file. `Ctrl+Shift+E` remains Open Folder.
+
 ## Appearance
 
 - `Ctrl/Cmd+T` switches between the light and dark themes. The first launch
@@ -133,6 +180,8 @@ boundary while it is open.
 |---|---|
 | Open file | `Ctrl/Cmd+O` |
 | Open folder | `Ctrl/Cmd+Shift+E` |
+| Quick Open | `Ctrl/Cmd+P` |
+| Open in Editor (Windows) | `Ctrl+E` |
 | Find in document | `Ctrl/Cmd+F` |
 | Search files | `Ctrl/Cmd+Shift+F` |
 | Back / forward | `Alt+Left` / `Alt+Right` (macOS: `Cmd+[` / `Cmd+]`) |
@@ -148,6 +197,12 @@ boundary while it is open.
 
 ## Troubleshooting
 
+- **Could not open the editor.** Use **File > Use Detected Editor** to retry
+  detection, or **File > Choose Editor...** to select an installed editor's
+  executable. Glance never uses the Markdown file's default app for this action.
+- **Quick Open cannot find a file.** Open its containing folder, check the
+  supported Markdown extensions and exclusions above, and enable live reload
+  if the file was recently added or renamed.
 - **A diagram shows its source instead of drawing.** The Mermaid syntax is
   invalid or uses something the strict renderer cannot draw. The notice names
   the fallback; fix the source and save.

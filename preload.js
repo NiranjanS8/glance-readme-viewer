@@ -3,6 +3,23 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
+  onEditorLineRequest: (callback) => {
+    const listener = (_event, requestId) => callback(requestId);
+    ipcRenderer.on('editor:request-line', listener);
+    return () => ipcRenderer.removeListener('editor:request-line', listener);
+  },
+  openInEditor: (requestId, line) => ipcRenderer.send('editor:open', { requestId, line }),
+  onEditorNotice: (callback) => {
+    const listener = (_event, message) => callback(message);
+    ipcRenderer.on('editor:notice', listener);
+    return () => ipcRenderer.removeListener('editor:notice', listener);
+  },
+  getRecentFiles: () => ipcRenderer.invoke('files:recent'),
+  onQuickOpen: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on('view:quick-open', listener);
+    return () => ipcRenderer.removeListener('view:quick-open', listener);
+  },
   // Opens the native file dialog via main; resolves to { document, files } or null.
   openFileDialog: () => ipcRenderer.invoke('dialog:openFile'),
 

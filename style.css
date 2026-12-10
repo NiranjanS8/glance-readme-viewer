@@ -1087,3 +1087,29 @@ body.dragging .reading {
   background: var(--border);
   border: 3px solid var(--bg);
 }
+
+/* Quick Open: a transparent click catcher and one flat, quiet panel. */
+.quick-open { position: fixed; inset: 0; z-index: 100; }
+.quick-open[hidden] { display: none; }
+.quick-panel {
+  position: absolute; top: 15vh; left: 50%; transform: translateX(-50%);
+  width: 560px; max-width: 80vw; background: var(--bg-elevated);
+  border: 1px solid var(--border); padding: 12px;
+  font: 13px/1.5 var(--font-mono);
+}
+.quick-input {
+  width: 100%; padding: 8px; font: inherit; color: var(--text);
+  background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 4px;
+}
+.quick-input::placeholder { color: var(--text-muted); }
+.quick-input:focus { outline: 1px solid var(--text-muted); outline-offset: 1px; }
+.quick-results { list-style: none; margin: 10px 0 0; padding: 0; max-height: 55vh; overflow-y: auto; }
+.quick-results:empty { margin: 0; }
+.quick-row { display: flex; align-items: baseline; gap: 10px; padding: 6px 8px; cursor: pointer; }
+.quick-name { color: var(--text); overflow-wrap: anywhere; }
+.quick-directory { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.quick-match, .quick-current { color: var(--accent); }
+.quick-current { flex: none; }
+.quick-row[aria-selected="true"] { outline: 1px solid var(--border); outline-offset: -1px; }
+.quick-row[aria-selected="true"] .quick-directory, .quick-row:hover .quick-directory { color: var(--text); }
+.quick-status { margin: 12px 8px 0; color: var(--text-muted); white-space: pre-line; }

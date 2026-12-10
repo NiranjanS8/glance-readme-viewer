@@ -38,7 +38,7 @@
   const MARKDOWN_SANITIZE = {
     FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed', 'form'],
     FORBID_ATTR: ['onerror', 'onload', 'onclick', 'style'],
-    ADD_ATTR: ['target', 'rel']
+    ADD_ATTR: ['target', 'rel', 'data-line']
   };
 
   const html = document.documentElement;
@@ -144,6 +144,15 @@
     slugify: headingSlug,
     callback: (token, { slug }) => token.attrSet('data-anchor', slug)
   });
+
+  // Preserve the anchor renderer and attach the original, one-based source line.
+  const renderHeadingOpen = md.renderer.rules.heading_open;
+  md.renderer.rules.heading_open = function (tokens, index, options, env, renderer) {
+    const token = tokens[index];
+    if (token.map) token.attrSet('data-line', String(token.map[0] + 1));
+    return renderHeadingOpen ? renderHeadingOpen(tokens, index, options, env, renderer)
+      : renderer.renderToken(tokens, index, options);
+  };
 
   md.use(markdownitFootnote);
   md.use(markdownitEmoji);
@@ -1123,6 +1132,173 @@
     goTo(historyIndex + 1);
   }
 
+  // ---------- Quick Open ----------
+
+  const app = document.getElementById('app');
+  const quickOpen = document.getElementById('quickOpen');
+  const quickInput = document.getElementById('quickInput');
+  const quickResults = document.getElementById('quickResults');
+  const quickStatus = document.getElementById('quickStatus');
+  const quickRecent = new Map();
+  let quickClock = 0;
+  let quickIndex = [];
+  let quickMatches = [];
+  let quickSelected = 0;
+  let quickReturnFocus = null;
+  let quickOpening = false;
+  const quickForgotten = new Set();
+
+  function quickPathKey(value) {
+    return value.replace(/\\/g, '/');
+  }
+
+  function rebuildQuickIndex() {
+    if (folder) {
+      const root = quickPathKey(folder.root).replace(/\/$/, '');
+      quickIndex = folder.files.filter((value) => /\.(md|markdown|mdown)$/i.test(value))
+        .map((value) => QuickOpen.entry(value, `${root}/${value}`));
+    } else {
+      const paths = new Set([...sessionFiles.map((entry) => quickPathKey(entry.filePath)), ...quickRecent.keys()]);
+      quickIndex = [...paths].filter((value) => !quickForgotten.has(value) && /\.(md|markdown|mdown)$/i.test(value))
+        .map((value) => QuickOpen.entry(value));
+    }
+    if (!quickOpen.hidden) renderQuickResults();
+  }
+
+  window.api.getRecentFiles().then((entries) => {
+    // Files opened while IPC was in flight stay more recent than restored ones.
+    entries.slice().reverse().forEach((entry, index) => {
+      const key = quickPathKey(entry.filePath);
+      if (!quickRecent.has(key)) quickRecent.set(key, index - entries.length);
+    });
+    rebuildQuickIndex();
+  });
+
+  function selectQuickResult(index) {
+    quickSelected = quickMatches.length ? (index + quickMatches.length) % quickMatches.length : 0;
+    Array.from(quickResults.children).forEach((row, position) => {
+      row.setAttribute('aria-selected', String(position === quickSelected));
+    });
+    const selected = quickResults.children[quickSelected];
+    if (selected) {
+      quickInput.setAttribute('aria-activedescendant', selected.id);
+      selected.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    } else quickInput.removeAttribute('aria-activedescendant');
+  }
+
+  function renderQuickResults() {
+    quickMatches = QuickOpen.search(quickIndex, quickInput.value, quickRecent);
+    const fragment = document.createDocumentFragment();
+    quickMatches.forEach(({ item, positions }, index) => {
+      const row = document.createElement('li');
+      row.id = `quick-option-${index}`;
+      row.className = 'quick-row';
+      row.setAttribute('role', 'option');
+      const name = document.createElement('span');
+      name.className = 'quick-name';
+      // Group plain text and matched runs: at most a few nodes per filename.
+      for (let start = 0; start < item.name.length;) {
+        const matched = positions.has(item.start + start);
+        let end = start + 1;
+        while (end < item.name.length && positions.has(item.start + end) === matched) end += 1;
+        const run = document.createElement('span');
+        run.textContent = item.name.slice(start, end);
+        if (matched) run.className = 'quick-match';
+        name.appendChild(run);
+        start = end;
+      }
+      row.appendChild(name);
+      if (activePath && quickPathKey(activePath) === item.filePath) {
+        const dot = document.createElement('span');
+        dot.className = 'quick-current';
+        dot.textContent = '\u25CF';
+        dot.setAttribute('aria-label', 'currently open');
+        row.appendChild(dot);
+      }
+      const directory = document.createElement('span');
+      directory.className = 'quick-directory';
+      directory.textContent = item.directory;
+      row.appendChild(directory);
+      row.title = item.path;
+      row.addEventListener('mousedown', (event) => event.preventDefault());
+      row.addEventListener('click', () => { selectQuickResult(index); void openQuickResult(); });
+      fragment.appendChild(row);
+    });
+    quickResults.replaceChildren(fragment);
+    const message = !quickMatches.length
+      ? (folder && !quickIndex.length ? 'no markdown files in this folder' : 'no matching files') : '';
+    const hint = !folder && quickIndex.length < 10 ? 'open a folder to search all files' : '';
+    quickStatus.textContent = [message, hint].filter(Boolean).join('\n');
+    quickStatus.hidden = !quickStatus.textContent;
+    selectQuickResult(0);
+  }
+
+  function showQuickOpen() {
+    if (!quickOpen.hidden) { quickInput.focus(); return; }
+    quickReturnFocus = document.activeElement;
+    quickInput.value = '';
+    quickOpen.hidden = false;
+    app.inert = true;
+    renderQuickResults();
+    quickInput.focus();
+  }
+
+  function closeQuickOpen({ documentFocus = false } = {}) {
+    if (quickOpen.hidden) return;
+    quickOpen.hidden = true;
+    app.inert = false;
+    const target = !documentFocus && quickReturnFocus?.isConnected && quickReturnFocus !== document.body
+      ? quickReturnFocus : readingPane;
+    target.focus({ preventScroll: true });
+    if (document.activeElement !== target) readingPane.focus({ preventScroll: true });
+  }
+
+  async function openQuickResult() {
+    const match = quickMatches[quickSelected];
+    if (!match || quickOpening) return;
+    quickOpening = true;
+    const item = match.item;
+    try {
+      const result = folder ? await window.api.openFolderFile(item.path) :
+        { document: await window.api.readFile(item.filePath) };
+      if (!result?.document) {
+        quickForgotten.add(item.filePath);
+        quickRecent.delete(item.filePath);
+        quickIndex = quickIndex.filter((entry) => entry.filePath !== item.filePath);
+        closeQuickOpen({ documentFocus: true });
+        setLinkNotice('file not found');
+        return;
+      }
+      await navigateTo(result.document);
+      closeQuickOpen({ documentFocus: true });
+    } catch {
+      closeQuickOpen({ documentFocus: true });
+      setLinkNotice('file not found');
+    } finally { quickOpening = false; }
+  }
+
+  document.addEventListener('focusin', (event) => {
+    if (!quickOpen.hidden && event.target !== quickInput) quickInput.focus();
+  });
+  quickInput.addEventListener('input', renderQuickResults);
+  quickOpen.addEventListener('click', (event) => {
+    if (event.target === quickOpen) closeQuickOpen({ documentFocus: true });
+  });
+  window.api.onQuickOpen(showQuickOpen);
+  window.addEventListener('keydown', (event) => {
+    if (quickOpen.hidden) return;
+    event.stopImmediatePropagation();
+    if (event.key === 'Escape') { event.preventDefault(); closeQuickOpen(); }
+    else if (event.key === 'Tab') { event.preventDefault(); quickInput.focus(); }
+    else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      selectQuickResult(quickSelected + (event.key === 'ArrowDown' ? 1 : -1));
+    } else if (event.key === 'Enter' && !event.isComposing) {
+      event.preventDefault();
+      void openQuickResult();
+    }
+  }, true);
+
   // ---------- Documents ----------
 
   async function navigateTo(document, { anchor = null, scrollTop = 0, push = true } = {}) {
@@ -1260,6 +1436,7 @@
 
   async function showDocument({ mode, filePath, relativePath, content }, { anchor = null, scrollTop = 0 } = {}) {
     if (!filePath) return;
+    closeQuickOpen({ documentFocus: true });
     closeHelp({ restoreFocus: false });
     const name = basename(filePath);
     activePath = filePath;
@@ -1270,6 +1447,10 @@
       folder = null;
     }
     rememberSessionEntry(filePath, name);
+    const quickKey = quickPathKey(filePath);
+    quickForgotten.delete(quickKey);
+    quickRecent.set(quickKey, ++quickClock);
+    rebuildQuickIndex();
     filenameEl.textContent = name;
     window.api.setTitle(name);
     document.title = `${name} — Glance`;
@@ -1341,6 +1522,7 @@
       truncated: Boolean(payload.truncated),
       limit: payload.limit || 0
     };
+    rebuildQuickIndex();
     treeExpanded.clear();
     history.splice(0);
     historyIndex = -1;
@@ -1362,6 +1544,7 @@
       return;
     }
     showFolderWithoutDocument();
+    rebuildQuickIndex();
     renderSidebar();
   }
 
@@ -1376,6 +1559,7 @@
       truncated: Boolean(payload.truncated),
       limit: payload.limit || 0
     };
+    rebuildQuickIndex();
     renderSidebar();
   }
 
@@ -2015,6 +2199,16 @@
   function tocVisible() {
     return tocEnabled && tocHeadings.length >= TOC_MIN_HEADINGS;
   }
+
+  window.api.onEditorNotice((message) => setLinkNotice(message));
+  window.api.onEditorLineRequest((requestId) => {
+    // Reconcile a scroll that happened just before the shortcut. A hidden TOC
+    // has no highlighted heading; at the document top always start at line 1.
+    if (tocVisible()) syncTocActive();
+    const line = readingPane.scrollTop > 0 && tocVisible() && tocActive?.isConnected
+      ? Number(tocActive.dataset.line) : 1;
+    window.api.openInEditor(requestId, Number.isSafeInteger(line) && line > 0 ? line : 1);
+  });
 
   function setTocActive(heading) {
     if (!heading || heading === tocActive) return;

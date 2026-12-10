@@ -100,12 +100,23 @@
     </div>
   </div>
 
+  <div id="quickOpen" class="quick-open" hidden>
+    <section class="quick-panel" role="dialog" aria-modal="true" aria-label="Quick Open">
+      <input id="quickInput" class="quick-input" type="text" placeholder="go to file"
+        aria-label="Go to file" role="combobox" aria-autocomplete="list" aria-expanded="true"
+        aria-controls="quickResults" aria-describedby="quickStatus" autocomplete="off" spellcheck="false" />
+      <ul id="quickResults" class="quick-results" role="listbox" aria-label="Files"></ul>
+      <p id="quickStatus" class="quick-status" role="status" hidden></p>
+    </section>
+  </div>
+
   <script src="./node_modules/markdown-it/dist/markdown-it.min.js"></script>
   <script src="./node_modules/markdown-it-anchor/dist/markdownItAnchor.umd.js"></script>
   <script src="./node_modules/markdown-it-footnote/dist/markdown-it-footnote.min.js"></script>
   <script src="./node_modules/markdown-it-emoji/dist/markdown-it-emoji.min.js"></script>
   <script src="./vendor/highlight.min.js"></script>
   <script src="./node_modules/dompurify/dist/purify.min.js"></script>
+  <script src="./quick-open.js"></script>
   <script src="./renderer.js"></script>
 </body>
 </html>
