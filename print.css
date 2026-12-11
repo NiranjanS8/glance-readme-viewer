@@ -11,7 +11,9 @@
     background: white !important; color: #211F1C !important;
   }
   .sidebar, .topbar, .toc, .find-bar, .quick-open, .notice, .help-view,
-  .empty-state, .code-copy, .export-notice, .diagram-dark { display: none !important; }
+  .empty-state, .code-copy, .export-notice, .diagram-dark, .mermaid-controls { display: none !important; }
+  .mermaid-viewport { max-height: none; overflow: visible; }
+  .mermaid-viewport svg { width: 100% !important; height: auto !important; }
   *, *::before, *::after {
     box-shadow: none !important; outline: none !important;
     text-shadow: none !important; animation: none !important; transition: none !important;

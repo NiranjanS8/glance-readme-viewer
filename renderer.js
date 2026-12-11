@@ -342,6 +342,7 @@
   let mermaidWork = Promise.resolve();
   let mermaidRenderSeq = 0;
   const mermaidCache = new Map();
+  const mermaidViews = new Map();
 
   function mermaidThemeVariables() {
     const styles = getComputedStyle(document.documentElement);
@@ -470,6 +471,144 @@
     block.classList.remove('mermaid-error');
     block.innerHTML = svg;
     block.dataset.mermaidTheme = theme;
+    addMermaidZoom(block);
+  }
+
+  function addMermaidZoom(block) {
+    const svg = block.querySelector('svg');
+    if (!svg) return;
+    const bounds = svg.viewBox.baseVal;
+    const measured = svg.getBoundingClientRect();
+    const width = bounds.width || measured.width;
+    const height = bounds.height || measured.height;
+    if (!(width > 0 && height > 0)) return;
+
+    const index = Array.from(markdownBody.querySelectorAll('.mermaid-block')).indexOf(block);
+    const key = `${activePath}\u0000${index}\u0000${block.dataset.mermaidSource}`;
+    const saved = mermaidViews.get(key);
+    const viewport = document.createElement('div');
+    viewport.className = 'mermaid-viewport';
+    viewport.tabIndex = 0;
+    viewport.setAttribute('role', 'region');
+    viewport.setAttribute('aria-label', 'Scrollable diagram');
+    viewport.title = 'Ctrl + wheel or pinch to zoom; drag or scroll to pan';
+    const controls = document.createElement('div');
+    controls.className = 'mermaid-controls';
+    controls.setAttribute('role', 'group');
+    controls.setAttribute('aria-label', 'Diagram zoom');
+    const percentage = document.createElement('span');
+    percentage.className = 'mermaid-zoom-level';
+    percentage.setAttribute('aria-live', 'polite');
+    percentage.setAttribute('aria-atomic', 'true');
+    const button = (label, action) => {
+      const element = document.createElement('button');
+      element.type = 'button';
+      element.textContent = label;
+      element.setAttribute('aria-label', `${label} diagram`);
+      element.addEventListener('click', action);
+      return element;
+    };
+    let scale = saved?.scale || 1;
+    function remember() {
+      mermaidViews.delete(key);
+      mermaidViews.set(key, { scale, left: viewport.scrollLeft, top: viewport.scrollTop });
+      if (mermaidViews.size > 64) mermaidViews.delete(mermaidViews.keys().next().value);
+    }
+    function zoom(next, reset = false, point = null) {
+      const previous = scale;
+      const anchorX = point ? point.x : viewport.clientWidth / 2;
+      const anchorY = point ? point.y : viewport.clientHeight / 2;
+      const centerX = viewport.scrollLeft + anchorX;
+      const centerY = viewport.scrollTop + anchorY;
+      scale = Math.max(0.05, Math.min(4, next));
+      svg.style.width = `${width * scale}px`;
+      svg.style.height = `${height * scale}px`;
+      percentage.textContent = `${Math.round(scale * 100)}%`;
+      out.disabled = scale <= 0.05;
+      into.disabled = scale >= 4;
+      viewport.scrollLeft = reset ? 0 : centerX * scale / previous - anchorX;
+      viewport.scrollTop = reset ? 0 : centerY * scale / previous - anchorY;
+      remember();
+    }
+    const out = button('zoom out', () => zoom(scale - 0.25));
+    const into = button('zoom in', () => zoom(scale + 0.25));
+    const fit = button('fit', () => zoom(Math.min(1, viewport.clientWidth / width), true));
+    const reset = button('reset', () => zoom(1, true));
+    controls.append(out, percentage, into, fit, reset);
+    viewport.appendChild(svg);
+    block.replaceChildren(controls, viewport);
+    zoom(saved?.scale || Math.min(1, (viewport.clientWidth || 720) / width), true);
+    // The first document render happens while the article is still hidden.
+    // Measure and restore scrolling after showDocument makes it visible.
+    requestAnimationFrame(() => {
+      if (!viewport.isConnected) return;
+      if (saved) {
+        viewport.scrollLeft = saved.left;
+        viewport.scrollTop = saved.top;
+        remember();
+      } else if (viewport.clientWidth) {
+        zoom(Math.min(1, viewport.clientWidth / width), true);
+      }
+    });
+    viewport.addEventListener('scroll', remember, { passive: true });
+    // Chromium delivers precision-trackpad pinch as Ctrl+wheel. Cancel only
+    // that gesture, leaving ordinary mouse/two-finger scrolling native.
+    viewport.addEventListener('wheel', (event) => {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const rect = viewport.getBoundingClientRect();
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
+      const delta = Math.max(-500, Math.min(500, event.deltaY * unit));
+      zoom(scale * Math.exp(-delta * 0.002), false, {
+        x: Math.max(0, Math.min(viewport.clientWidth, event.clientX - rect.left)),
+        y: Math.max(0, Math.min(viewport.clientHeight, event.clientY - rect.top))
+      });
+    }, { passive: false });
+
+    let drag = null;
+    let dragged = false;
+    viewport.addEventListener('pointerdown', (event) => {
+      dragged = false;
+      if (event.pointerType !== 'mouse' || event.button !== 0 ||
+          event.target.closest('a, button, input, select, textarea')) return;
+      const rect = viewport.getBoundingClientRect();
+      // Leave native scrollbar dragging alone.
+      if (event.clientX - rect.left >= viewport.clientWidth ||
+          event.clientY - rect.top >= viewport.clientHeight) return;
+      if (viewport.scrollWidth <= viewport.clientWidth && viewport.scrollHeight <= viewport.clientHeight) return;
+      event.preventDefault();
+      viewport.focus({ preventScroll: true });
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY,
+        left: viewport.scrollLeft, top: viewport.scrollTop };
+      viewport.setPointerCapture(event.pointerId);
+      viewport.classList.add('is-panning');
+    });
+    viewport.addEventListener('pointermove', (event) => {
+      if (!drag || drag.id !== event.pointerId) return;
+      const dx = event.clientX - drag.x;
+      const dy = event.clientY - drag.y;
+      dragged ||= Math.abs(dx) + Math.abs(dy) > 3;
+      viewport.scrollLeft = drag.left - dx;
+      viewport.scrollTop = drag.top - dy;
+    });
+    const stopDragging = (event) => {
+      if (!drag || drag.id !== event.pointerId) return;
+      drag = null;
+      viewport.classList.remove('is-panning');
+      if (viewport.hasPointerCapture(event.pointerId)) viewport.releasePointerCapture(event.pointerId);
+      remember();
+    };
+    viewport.addEventListener('pointerup', stopDragging);
+    viewport.addEventListener('pointercancel', stopDragging);
+    viewport.addEventListener('lostpointercapture', stopDragging);
+    viewport.addEventListener('click', (event) => {
+      if (!dragged) return;
+      event.preventDefault();
+      event.stopPropagation();
+      dragged = false;
+    }, true);
+    viewport.addEventListener('dragstart', (event) => event.preventDefault());
   }
 
   async function renderMermaidBlock(block, index, theme) {

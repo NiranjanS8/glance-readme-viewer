@@ -153,8 +153,16 @@ flowchart LR
   A[Open a file] --> B[Read it]
 ```
 
-Diagrams render locally and follow the light or dark theme. Wide diagrams
-scroll inside their block. If a diagram cannot be rendered, Glance leaves the
+Diagrams render locally and follow the light or dark theme. Use **zoom in**
+and **zoom out** above a diagram to change its size without resizing the text.
+**fit** fits its width to the reading pane; **reset** returns to 100%.
+Hold `Ctrl` while using the mouse wheel, or pinch on a precision touchpad, to
+zoom around the pointer. Click and drag to pan a large diagram; ordinary wheel
+and two-finger scrolling also move through it without changing the zoom.
+Large diagrams scroll horizontally and vertically inside their frame. The
+zoom level is kept during theme changes and live reload when the diagram's
+source is unchanged. Zoom controls do not appear in exports or print.
+If a diagram cannot be rendered, Glance leaves the
 original Mermaid source visible with a quiet notice instead of breaking the
 page. Mermaid blocks do not get a copy control.
 
