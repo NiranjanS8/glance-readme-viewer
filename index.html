@@ -8,6 +8,7 @@
   <script src="./theme-init.js"></script>
   <link rel="stylesheet" href="./vendor/fonts.css" />
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="print.css" />
 </head>
 <body>
   <div class="app" id="app">
@@ -100,6 +101,8 @@
     </div>
   </div>
 
+  <div id="exportNotice" class="notice export-notice" role="status" aria-live="polite" hidden></div>
+
   <div id="quickOpen" class="quick-open" hidden>
     <section class="quick-panel" role="dialog" aria-modal="true" aria-label="Quick Open">
       <input id="quickInput" class="quick-input" type="text" placeholder="go to file"
@@ -117,6 +120,7 @@
   <script src="./vendor/highlight.min.js"></script>
   <script src="./node_modules/dompurify/dist/purify.min.js"></script>
   <script src="./quick-open.js"></script>
+  <script src="./document-safety.js"></script>
   <script src="./renderer.js"></script>
 </body>
 </html>

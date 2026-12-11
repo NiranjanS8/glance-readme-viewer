@@ -18,28 +18,7 @@
   const MERMAID_SCRIPT = './node_modules/mermaid/dist/mermaid.min.js';
   const MERMAID_FENCE = /^[ \t]{0,3}(?:`{3,}|~{3,})[ \t]*mermaid(?:[ \t]|$)/im;
   const ALERT_MARKER = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:[ \t]*\r?\n)?/i;
-  const KATEX_TAGS = [
-    'math', 'semantics', 'annotation', 'annotation-xml', 'mrow', 'mi', 'mn', 'mo',
-    'ms', 'mtext', 'mspace', 'mfrac', 'msup', 'msub', 'msubsup', 'mover', 'munder',
-    'munderover', 'msqrt', 'mroot', 'mtable', 'mtr', 'mtd', 'mlabeledtr', 'mstyle',
-    'mpadded', 'mphantom', 'menclose', 'mmultiscripts', 'mprescripts', 'none',
-    'mglyph', 'maction', 'merror'
-  ];
-  const KATEX_ATTRS = [
-    'style', 'xmlns', 'encoding', 'display', 'mathvariant', 'mathsize',
-    'mathcolor', 'mathbackground', 'displaystyle', 'scriptlevel', 'stretchy',
-    'width', 'height', 'depth', 'lspace', 'rspace', 'linethickness',
-    'columnalign', 'rowalign', 'columnspan', 'rowspan', 'columnlines',
-    'rowlines', 'frame', 'framespacing', 'equalrows', 'equalcolumns', 'side',
-    'minlabelspacing', 'maxsize', 'minsize', 'movablelimits', 'accent',
-    'accentunder', 'separator', 'largeop', 'symmetric', 'stackalign',
-    'charalign', 'groupalign', 'voffset', 'aria-hidden'
-  ];
-  const MARKDOWN_SANITIZE = {
-    FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed', 'form'],
-    FORBID_ATTR: ['onerror', 'onload', 'onclick', 'style'],
-    ADD_ATTR: ['target', 'rel', 'data-line']
-  };
+  const { markdown: MARKDOWN_SANITIZE } = DocumentSafety;
 
   const html = document.documentElement;
   const filenameEl = document.getElementById('filename');
@@ -559,13 +538,7 @@
   // sanitized separately, with no links or embedded content allowed, so raw
   // Markdown HTML never gains a style attribute.
   function sanitizeMathHtml(markup) {
-    return DOMPurify.sanitize(markup, {
-      FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed', 'form', 'a'],
-      FORBID_ATTR: ['onerror', 'onload', 'onclick'],
-      ADD_TAGS: KATEX_TAGS,
-      ADD_ATTR: KATEX_ATTRS,
-      ALLOW_DATA_ATTR: false
-    });
+    return DOMPurify.sanitize(markup, DocumentSafety.math);
   }
 
   function renderMathSources() {
@@ -719,7 +692,13 @@
 
   let renderGeneration = 0;
 
-  async function renderMarkdown(source) {
+  let documentRenderWork = Promise.resolve();
+  function renderMarkdown(source) {
+    documentRenderWork = renderMarkdownContent(source);
+    return documentRenderWork;
+  }
+
+  async function renderMarkdownContent(source) {
     const generation = ++renderGeneration;
     const normalized = normalizeMarkdown(source);
     await Promise.all([
@@ -811,6 +790,53 @@
     if (generation !== renderGeneration) return false;
     return true;
   }
+
+  // Snapshot only the rendered document. Work on a detached clone; neither the
+  // reading theme nor its scroll position changes during export preparation.
+  window.api.onExportSnapshotRequest(async (id) => {
+    try {
+      let pending;
+      do { pending = documentRenderWork; await pending; } while (pending !== documentRenderWork);
+      const clone = markdownBody.cloneNode(true);
+      clone.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach((heading) => {
+        if (heading.id) heading.dataset.exportAnchor = heading.id;
+      });
+      clone.querySelectorAll('img[src^="glance-file:"]').forEach((img) => {
+        img.dataset.exportSrc = img.getAttribute('src');
+        img.removeAttribute('src');
+      });
+      // The receiving main process repeats the byte-size check.
+      const snapshot = clone.innerHTML;
+      window.api.sendExportSnapshot(id, new TextEncoder().encode(snapshot).length <= 60 * 1024 * 1024 ? snapshot : null);
+    } catch { window.api.sendExportSnapshot(id, null); }
+  });
+
+  const exportNotice = document.getElementById('exportNotice');
+  let exportNoticeTimer;
+  window.api.onExportNotice((payload) => {
+    clearTimeout(exportNoticeTimer);
+    exportNotice.replaceChildren();
+    const message = document.createElement('span');
+    message.textContent = payload.message;
+    exportNotice.appendChild(message);
+    if (payload.notes?.length) {
+      const summary = document.createElement('p');
+      summary.textContent = payload.notes.join('; ');
+      exportNotice.appendChild(summary);
+    }
+    if (payload.reveal) {
+      const reveal = document.createElement('button');
+      reveal.type = 'button'; reveal.textContent = 'show in folder';
+      reveal.addEventListener('click', () => window.api.revealExport());
+      exportNotice.appendChild(reveal);
+    }
+    const dismiss = document.createElement('button');
+    dismiss.type = 'button'; dismiss.textContent = 'dismiss';
+    dismiss.addEventListener('click', () => { exportNotice.hidden = true; });
+    exportNotice.appendChild(dismiss);
+    exportNotice.hidden = false;
+    exportNoticeTimer = setTimeout(() => { exportNotice.hidden = true; }, 12000);
+  });
 
   // ---------- Help ----------
 

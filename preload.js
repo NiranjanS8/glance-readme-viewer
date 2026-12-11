@@ -3,6 +3,19 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
+  requestExport: (kind) => ipcRenderer.send('export:request', kind),
+  sendExportSnapshot: (id, html) => ipcRenderer.send('export:snapshot', { id, html }),
+  revealExport: () => ipcRenderer.send('export:reveal'),
+  onExportSnapshotRequest: (callback) => {
+    const listener = (_event, id) => callback(id);
+    ipcRenderer.on('export:snapshot-request', listener);
+    return () => ipcRenderer.removeListener('export:snapshot-request', listener);
+  },
+  onExportNotice: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('export:notice', listener);
+    return () => ipcRenderer.removeListener('export:notice', listener);
+  },
   onEditorLineRequest: (callback) => {
     const listener = (_event, requestId) => callback(requestId);
     ipcRenderer.on('editor:request-line', listener);

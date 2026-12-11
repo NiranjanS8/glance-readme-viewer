@@ -105,6 +105,7 @@ function mainHarness() {
       if (name === 'electron') return electron;
       if (name === 'fs/promises') return { mkdir: async () => {}, writeFile: async () => {},
         stat: async (file) => ({ isFile: () => files.has(file) }) };
+      if (name === './export') return { createExporter: () => ({ busy: () => false, dispose() {}, start() {} }) };
       if (name === './watcher') return { createFileWatcher: () => ({ watch() {}, stop() {} }) };
       if (name === './folder') return { ...require('../folder'), createTreeWatcher: () => ({ watch() {}, stop() {} }),
         guardPath: async (root, file) => ({ ok: root === 'C:\\docs' && files.has(file), path: file }) };

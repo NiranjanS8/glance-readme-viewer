@@ -1113,3 +1113,17 @@ body.dragging .reading {
 .quick-row[aria-selected="true"] { outline: 1px solid var(--border); outline-offset: -1px; }
 .quick-row[aria-selected="true"] .quick-directory, .quick-row:hover .quick-directory { color: var(--text); }
 .quick-status { margin: 12px 8px 0; color: var(--text-muted); white-space: pre-line; }
+
+/* Export feedback sits outside document flow so it cannot move the reading position. */
+.export-notice {
+  position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+  z-index: 110; width: max-content; max-width: min(720px, 80vw); max-height: 35vh;
+  overflow: auto; margin: 0; background: var(--bg-elevated); font-family: var(--font-mono);
+}
+.export-notice p { margin: 6px 0; }
+.export-notice button {
+  border: 0; background: none; color: var(--text-muted); font: inherit;
+  padding: 0; margin-left: 12px; cursor: pointer; text-decoration: underline;
+}
+.export-notice button:hover { color: var(--text); }
+.export-notice button:focus-visible { outline: 1px solid var(--text-muted); outline-offset: 3px; }

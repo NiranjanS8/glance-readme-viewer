@@ -24,3 +24,6 @@ Thumbs.db
 
 # Electron / builder caches (live outside the repo, listed for safety)
 *.blockmap
+
+# Generated export size-limit fixture
+tests/fixtures/oversized-export-image.png

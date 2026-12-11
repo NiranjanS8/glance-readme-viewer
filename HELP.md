@@ -85,6 +85,38 @@ enabled. Glance keeps its reading position. **File > Show in Explorer** reveals
 the current file, and **File > Copy File Path** copies its full path. These
 actions also require an open file. `Ctrl+Shift+E` remains Open Folder.
 
+## Export and print (Windows)
+
+Use **File > Export as PDF...** or **File > Export as HTML...** to save the
+current document. The native save dialog starts in the last successful export
+folder, or the document's folder on first use. **File > Print...**
+(`Ctrl+Alt+P`) opens the native print dialog. These actions require an open
+document. `Ctrl+P` still opens Quick Open.
+
+PDF and printed output always use the light palette, with only the document
+visible. Code wraps on paper, and external links include their URLs unless
+the link text already shows them. PDFs use A4, or Letter for an en-US or en-CA
+locale, with the filename and page numbers in the footer. Heading bookmarks
+and tagged PDF output are enabled.
+
+HTML export is one file with no JavaScript. It includes its reading and print
+styles, uses the system light or dark preference, and embeds the bundled
+reading fonts when they fit the size budget. Math assets are included only
+when needed. Diagrams have separate light and dark images; print uses light.
+Links within the document still work. Relative links to other files become
+plain text because those documents are not included.
+
+Local images are embedded up to 5 MB each and 25 MB total. Missing, unsupported,
+or oversized images keep their alt text, with a note in the export summary.
+Remote HTTPS images remain references in HTML, so they need a connection to
+appear. Glance does not fetch remote images for export or print; PDFs and
+printed pages use their alt text instead.
+
+The completion notice offers **show in folder** and **dismiss** and disappears
+after a few seconds. Exporting uses a separate snapshot, leaving the reading
+position, theme, and contents rail unchanged. If a save fails, the notice
+explains the error and Glance leaves no partial output file.
+
 ## Appearance
 
 - `Ctrl/Cmd+T` switches between the light and dark themes. The first launch
@@ -182,6 +214,7 @@ boundary while it is open.
 | Open folder | `Ctrl/Cmd+Shift+E` |
 | Quick Open | `Ctrl/Cmd+P` |
 | Open in Editor (Windows) | `Ctrl+E` |
+| Print (Windows) | `Ctrl+Alt+P` |
 | Find in document | `Ctrl/Cmd+F` |
 | Search files | `Ctrl/Cmd+Shift+F` |
 | Back / forward | `Alt+Left` / `Alt+Right` (macOS: `Cmd+[` / `Cmd+]`) |

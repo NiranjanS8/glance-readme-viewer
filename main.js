@@ -3,6 +3,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const fs = require('fs/promises');
 const { createFileWatcher } = require('./watcher');
+const { createExporter } = require('./export');
 const { isExecutable, describeEditor, detectEditor, launchEditor } = require('./editor');
 const { createTreeWatcher, guardPath, isInside, scanMarkdown, toPosix } = require('./folder');
 
@@ -42,6 +43,7 @@ let settings = {
   reopenLastFolder: true,
   lastFolder: null,
   lastFile: null,
+  lastExportFolder: null,
   editorPath: null,
   recentFiles: [],
   lastSession: []
@@ -119,6 +121,7 @@ function createWindow() {
   mainWindow.loadFile('index.html');
   const createdWindow = mainWindow;
   mainWindow.on('closed', () => {
+    exporter.dispose();
     rendererReady = false;
     fileWatcher.stop();
     treeWatcher.stop();
@@ -216,6 +219,7 @@ async function loadSettings() {
     reopenLastFolder: stored.reopenLastFolder !== false,
     lastFolder: typeof stored.lastFolder === 'string' ? stored.lastFolder : null,
     lastFile: typeof stored.lastFile === 'string' ? stored.lastFile : null,
+    lastExportFolder: typeof stored.lastExportFolder === 'string' ? stored.lastExportFolder : null,
     editorPath: typeof stored.editorPath === 'string' ? stored.editorPath : null,
     recentFiles: Array.isArray(stored.recentFiles)
       ? stored.recentFiles.filter((value) => typeof value === 'string').slice(0, 100) : [],
@@ -272,6 +276,13 @@ function watchTree() {
 let detectedEditor = null;
 let editorRequest = null;
 let editorRequestId = 0;
+const exporter = createExporter({
+  getWindow: () => mainWindow,
+  getDocument: () => activeFilePath ? { filePath: activeFilePath, root: allowedRoot, revision: editorRequestId } : null,
+  getExportFolder: () => settings.lastExportFolder,
+  setExportFolder: (directory) => { settings.lastExportFolder = directory; return saveSettings(); },
+  stateChanged: () => syncEditorMenu()
+});
 
 function editorNotice(message) {
   mainWindow?.webContents.send('editor:notice', message);
@@ -282,6 +293,10 @@ function syncEditorMenu() {
   const open = menu?.getMenuItemById('openInEditor');
   const editor = settings.editorPath ? describeEditor(settings.editorPath) : detectedEditor;
   if (open) open.label = editor ? `Open in Editor (${editor.name})` : 'Open in Editor';
+  for (const id of ['exportPdf', 'exportHtml', 'printDocument']) {
+    const item = menu?.getMenuItemById(id);
+    if (item) item.enabled = Boolean(activeFilePath) && !exporter.busy();
+  }
   for (const id of ['openInEditor', 'showInExplorer', 'copyFilePath']) {
     const item = menu?.getMenuItemById(id);
     if (item) item.enabled = Boolean(activeFilePath);
@@ -991,6 +1006,11 @@ function buildMenu() {
           }
         },
         ...(process.platform === 'win32' ? [
+          { type: 'separator' },
+          { id: 'exportPdf', label: 'Export as PDF...', enabled: Boolean(activeFilePath), click: () => exporter.start('pdf') },
+          { id: 'exportHtml', label: 'Export as HTML...', enabled: Boolean(activeFilePath), click: () => exporter.start('html') },
+          { id: 'printDocument', label: 'Print...', accelerator: 'CmdOrCtrl+Alt+P',
+            enabled: Boolean(activeFilePath), click: () => exporter.start('print') },
           { type: 'separator' },
           { id: 'openInEditor', label: settings.editorPath
               ? `Open in Editor (${describeEditor(settings.editorPath).name})` : 'Open in Editor',
