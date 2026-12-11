@@ -517,6 +517,8 @@ body {
 .reading {
   flex: 1;
   overflow-y: auto;
+  min-width: 0;
+  overflow-anchor: none;
   padding: 48px 32px 80px;
 }
 
@@ -739,10 +741,10 @@ body.dragging .reading {
 
 .markdown-body {
   font-family: var(--font-prose);
-  font-size: 16px;
-  line-height: 1.65;
+  font-size: calc(16px * var(--reading-scale, 1));
+  line-height: var(--reading-leading, 1.65);
   color: var(--text);
-  max-width: 720px;
+  max-width: var(--reading-width, 720px);
   margin: 0 auto;
   text-align: left;
   overflow-wrap: break-word;
@@ -759,10 +761,11 @@ body.dragging .reading {
   margin: 1.6em 0 0.6em;
 }
 
-.markdown-body h1 { font-size: 28px; }
-.markdown-body h2 { font-size: 22px; }
-.markdown-body h3 { font-size: 18px; }
-.markdown-body h4 { font-size: 16px; }
+.markdown-body h1 { font-size: 1.75em; }
+.markdown-body h2 { font-size: 1.375em; }
+.markdown-body h3 { font-size: 1.125em; }
+.markdown-body h4 { font-size: 1em; }
+.markdown-body h5, .markdown-body h6 { line-height: 1.3; }
 
 .markdown-body h1:first-child,
 .markdown-body h2:first-child { margin-top: 0; }
@@ -814,7 +817,8 @@ body.dragging .reading {
 .markdown-body table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: 0.875em;
+  line-height: 1.5;
   margin: 0 0 1.2em;
   display: block;
   overflow-x: auto;
@@ -829,7 +833,7 @@ body.dragging .reading {
 
 .markdown-body th {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 0.857143em;
   background: var(--bg-elevated);
 }
 
@@ -855,7 +859,7 @@ body.dragging .reading {
   border: 1px solid var(--border);
   padding: 16px;
   overflow-x: auto;
-  font-size: 13px;
+  font-size: 0.8125em;
   line-height: 1.55;
   margin: 0 0 1.2em;
 }
@@ -934,7 +938,7 @@ body.dragging .reading {
   margin-bottom: 0.35em;
   color: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 0.75em;
   line-height: 1.5;
 }
 
@@ -960,7 +964,7 @@ body.dragging .reading {
   padding-top: 0.9em;
   border-top: 1px solid var(--border);
   color: var(--text-muted);
-  font-size: 14px;
+  font-size: 0.875em;
   line-height: 1.6;
 }
 
@@ -986,7 +990,7 @@ body.dragging .reading {
   margin-left: 0.35em;
   color: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 0.785714em;
   text-decoration: none;
 }
 
@@ -1168,3 +1172,20 @@ body.dragging .reading {
 }
 .export-notice button:hover { color: var(--text); }
 .export-notice button:focus-visible { outline: 1px solid var(--text-muted); outline-offset: 3px; }
+
+/* Reading preferences affect the document only, never surrounding UI. */
+@media screen {
+  .reading[data-reading-width="full"] { padding-left: 48px; padding-right: 48px; }
+  html[data-focus="true"] .topbar,
+  html[data-focus="true"] .toc,
+  html[data-focus="true"] .sidebar:not(.focus-search) { display: none !important; }
+  html[data-focus="true"] .sidebar.focus-search {
+    display: flex; position: absolute; inset: 0 auto 0 0;
+    z-index: 20; width: 300px; max-width: 80vw;
+  }
+  html[data-focus="true"] .pane .find-bar { right: 24px !important; }
+}
+.reading-notice {
+  position: fixed; right: 24px; bottom: 20px; z-index: 120;
+  margin: 0; background: var(--bg-elevated); font: 13px/1.5 var(--font-mono);
+}

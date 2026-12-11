@@ -4,6 +4,7 @@ const { pathToFileURL } = require('url');
 const fs = require('fs/promises');
 const { createFileWatcher } = require('./watcher');
 const { createExporter } = require('./export');
+const { DEFAULT_READING, WIDTHS, SPACING, normalizeReading, adjustReading } = require('./reading-settings');
 const { isExecutable, describeEditor, detectEditor, launchEditor } = require('./editor');
 const { createTreeWatcher, guardPath, isInside, scanMarkdown, toPosix } = require('./folder');
 
@@ -38,6 +39,7 @@ let folderFiles = [];
 let folderTruncated = false;
 let folderLimit = 0;
 let settings = {
+  reading: { ...DEFAULT_READING },
   liveReload: true,
   tableOfContents: true,
   reopenLastFolder: true,
@@ -118,6 +120,16 @@ function createWindow() {
     }
   });
 
+  if (process.platform === 'win32') {
+    mainWindow.webContents.on('before-input-event', (event, input) => {
+      if (input.type !== 'keyDown' || !(input.control || input.meta) || input.alt) return;
+      const command = input.key === '+' || input.key === '=' ? 'larger'
+        : input.key === '-' ? 'smaller' : input.key === '0' ? 'reset-size' : null;
+      if (!command) return;
+      event.preventDefault();
+      changeReading(command);
+    });
+  }
   mainWindow.loadFile('index.html');
   const createdWindow = mainWindow;
   mainWindow.on('closed', () => {
@@ -214,6 +226,7 @@ async function loadSettings() {
     // first launch, or a settings file we cannot use
   }
   settings = {
+    reading: normalizeReading(stored.reading),
     liveReload: stored.liveReload !== false,
     tableOfContents: stored.tableOfContents !== false,
     reopenLastFolder: stored.reopenLastFolder !== false,
@@ -969,13 +982,56 @@ async function openFileDialog() {
   return { document, files };
 }
 
-// The zoom roles only run from the native menu, and the zoomIn role's own
-// accelerator is Ctrl+Plus, so the steps live here: this keeps Ctrl+= working
-// and makes the step size explicit.
-function zoomBy(steps) {
-  if (!mainWindow) return;
-  const level = mainWindow.webContents.getZoomLevel();
-  mainWindow.webContents.setZoomLevel(level + steps);
+// Reading controls replace Electron's window-wide zoom. Focus is not persisted.
+let readingFocus = false;
+function readingState() { return { ...settings.reading, focus: readingFocus, tocEnabled: settings.tableOfContents }; }
+function syncReadingMenu() {
+  const menu = Menu.getApplicationMenu();
+  const label = menu?.getMenuItemById('readingSize');
+  if (label) label.label = `Text Size: ${settings.reading.size}%`;
+  const focus = menu?.getMenuItemById('focusMode');
+  if (focus) focus.checked = readingFocus;
+  for (const key of Object.keys(WIDTHS)) {
+    const item = menu?.getMenuItemById(`readingWidth-${key}`);
+    if (item) item.checked = settings.reading.width === key;
+  }
+  for (const key of Object.keys(SPACING)) {
+    const item = menu?.getMenuItemById(`readingSpacing-${key}`);
+    if (item) item.checked = settings.reading.spacing === key;
+  }
+}
+function changeReading(command, preference = null) {
+  const previousSize = settings.reading.size;
+  if (command === 'toggle-focus') readingFocus = !readingFocus;
+  else if (command === 'focus-off') readingFocus = false;
+  else if (command === 'preference') settings.reading = normalizeReading({ ...settings.reading, ...preference });
+  else settings.reading = adjustReading(settings.reading, command);
+  if (command === 'reset') readingFocus = false;
+  saveSettings();
+  syncReadingMenu();
+  mainWindow?.webContents.send('reading:changed', {
+    ...readingState(), announce: previousSize !== settings.reading.size || command === 'reset-size'
+  });
+}
+function readingMenu() {
+  const title = (value) => value[0].toUpperCase() + value.slice(1);
+  return [
+    { id: 'readingSize', label: `Text Size: ${settings.reading.size}%`, enabled: false },
+    { label: 'Larger Text', accelerator: 'CmdOrCtrl+=', click: () => changeReading('larger') },
+    { label: 'Smaller Text', accelerator: 'CmdOrCtrl+-', click: () => changeReading('smaller') },
+    { label: 'Reset Text Size', accelerator: 'CmdOrCtrl+0', click: () => changeReading('reset-size') },
+    { type: 'separator' },
+    { label: 'Width', submenu: Object.keys(WIDTHS).map((key) => ({
+      id: `readingWidth-${key}`, label: title(key), type: 'radio', checked: settings.reading.width === key,
+      click: () => changeReading('preference', { width: key })
+    })) },
+    { label: 'Line Spacing', submenu: Object.keys(SPACING).map((key) => ({
+      id: `readingSpacing-${key}`, label: title(key), type: 'radio', checked: settings.reading.spacing === key,
+      click: () => changeReading('preference', { spacing: key })
+    })) },
+    { type: 'separator' },
+    { label: 'Reset Reading Settings', click: () => changeReading('reset') }
+  ];
 }
 
 function buildMenu() {
@@ -1107,23 +1163,11 @@ function buildMenu() {
           }))
         },
         { type: 'separator' },
-        {
-          label: 'Zoom In',
-          accelerator: 'CmdOrCtrl+=',
-          click: () => zoomBy(0.5)
-        },
-        {
-          label: 'Zoom Out',
-          accelerator: 'CmdOrCtrl+-',
-          click: () => zoomBy(-0.5)
-        },
-        {
-          label: 'Actual Size',
-          accelerator: 'CmdOrCtrl+0',
-          click: () => {
-            if (mainWindow) mainWindow.webContents.setZoomLevel(0);
-          }
-        },
+        ...(process.platform === 'win32' ? [
+          { label: 'Reading', submenu: readingMenu() },
+          { id: 'focusMode', label: 'Focus Mode', type: 'checkbox', checked: readingFocus,
+            accelerator: 'CmdOrCtrl+Alt+F', click: () => changeReading('toggle-focus') }
+        ] : []),
         { role: 'togglefullscreen' },
         { type: 'separator' },
         { role: 'reload' }
@@ -1243,6 +1287,17 @@ ipcMain.on('editor:open', async (event, payload) => {
   if (!editor || !await launchEditor(editor, file, payload.line)) {
     editorNotice('Could not open the editor');
   }
+});
+
+// Synchronous preference read is limited to the app's top frame and is used
+// once by preload, before the document can render at the default size.
+ipcMain.on('reading:initial', (event) => {
+  event.returnValue = event.sender === mainWindow?.webContents && event.senderFrame === event.sender.mainFrame
+    ? readingState() : { ...DEFAULT_READING, focus: false };
+});
+ipcMain.on('reading:change', (event, command) => {
+  if (process.platform !== 'win32' || event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) return;
+  if (['larger', 'smaller', 'reset-size', 'reset', 'toggle-focus', 'focus-off'].includes(command)) changeReading(command);
 });
 
 // --- IPC: open a known path in the session (sidebar, shortcuts, history) ---

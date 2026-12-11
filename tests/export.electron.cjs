@@ -1,6 +1,7 @@
 // Run from readme-viewer: node_modules/.bin/electron tests/export.electron.cjs
 // Uses temporary fixtures and replaces native save/print dialogs for automation.
-const { app, BrowserWindow, dialog, nativeTheme } = require('electron');
+const { app, BrowserWindow, dialog, nativeTheme, ipcMain } = require('electron');
+ipcMain.on('reading:initial', (event) => { event.returnValue = { size: 100, width: 'default', spacing: 'default', focus: false }; });
 const fs = require('node:fs/promises');
 const sync = require('node:fs');
 const os = require('node:os');

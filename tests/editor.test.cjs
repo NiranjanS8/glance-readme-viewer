@@ -92,7 +92,8 @@ function mainHarness() {
     ipcMain: { on: (name, handler) => handlers.set(name, handler), handle: (name, handler) => handlers.set(name, handler) },
     Menu: { getApplicationMenu: () => menu, setApplicationMenu: (value) => { menu = value; },
       buildFromTemplate: (template) => {
-        const entries = template.flatMap((item) => item.submenu || []);
+        const flatten = (items) => items.flatMap((item) => [item, ...flatten(item.submenu || [])]);
+        const entries = flatten(template);
         return { entries, getMenuItemById: (id) => entries.find((item) => item.id === id) };
       } },
     dialog: { showOpenDialog: async () => ({ canceled: !selection, filePaths: selection ? [selection] : [] }) },
@@ -105,6 +106,7 @@ function mainHarness() {
       if (name === 'electron') return electron;
       if (name === 'fs/promises') return { mkdir: async () => {}, writeFile: async () => {},
         stat: async (file) => ({ isFile: () => files.has(file) }) };
+      if (name === './reading-settings') return require('../reading-settings');
       if (name === './export') return { createExporter: () => ({ busy: () => false, dispose() {}, start() {} }) };
       if (name === './watcher') return { createFileWatcher: () => ({ watch() {}, stop() {} }) };
       if (name === './folder') return { ...require('../folder'), createTreeWatcher: () => ({ watch() {}, stop() {} }),
@@ -170,4 +172,25 @@ test('main uses its guarded document path and rejects unsolicited, repeated or s
   await invoke({ requestId: id, line: 1 });
   assert.equal(h.launched.length, 1);
   assert.equal(h.messages.at(-1)[1], 'Could not open the editor');
+});
+
+
+test('reading controls replace whole-window zoom and validate IPC commands', () => {
+  const h = mainHarness();
+  const event = { sender: h.webContents, senderFrame: h.webContents.mainFrame };
+  h.handlers.get('reading:initial')(event);
+  assert.equal(event.returnValue.size, 100);
+  h.handlers.get('reading:change')(event, 'larger');
+  assert.equal(h.messages.at(-1)[0], 'reading:changed');
+  assert.equal(h.messages.at(-1)[1].size, 110);
+  assert.equal(h.menu().getMenuItemById('readingSize').label, 'Text Size: 110%');
+  const before = h.messages.length;
+  h.handlers.get('reading:change')(event, { size: 999 });
+  h.handlers.get('reading:change')({ sender: {} }, 'larger');
+  assert.equal(h.messages.length, before);
+  h.handlers.get('reading:change')(event, 'toggle-focus');
+  assert.equal(h.menu().getMenuItemById('focusMode').checked, true);
+  h.handlers.get('reading:change')(event, 'reset');
+  assert.equal(h.messages.at(-1)[1].size, 100);
+  assert.equal(h.messages.at(-1)[1].focus, false);
 });

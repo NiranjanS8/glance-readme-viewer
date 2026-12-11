@@ -29,6 +29,7 @@ test('embedded styles use offline woff2, include math only on demand and keep pr
   assert.ok(plain.css.includes('prefers-color-scheme: dark'));
   assert.ok(plain.css.includes('@media print'));
   assert.ok(plain.css.includes('--bg: #FFFFFF'));
+  assert.ok(plain.css.includes('--reading-scale: 1; --reading-width: 720px; --reading-leading: 1.65;'));
   assert.ok(!plain.css.includes('KaTeX_Main'));
   assert.ok(math.css.includes('KaTeX_Main'));
   assert.ok(!math.css.includes('url(fonts/'));

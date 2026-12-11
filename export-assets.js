@@ -118,6 +118,7 @@ async function exportStyles(hasMath) {
   return { fontsEmbedded: Boolean(fontCss), css: `
 ${fontCss}
 :root { --font-prose: ${fontCss ? '"Source Serif 4",' : ''} Georgia, serif;
+--reading-scale: 1; --reading-width: 720px; --reading-leading: 1.65;
 --font-mono: ${fontCss ? '"JetBrains Mono",' : ''} ui-monospace, monospace; ${light} }
 @media (prefers-color-scheme: dark) { :root { ${dark} } }
 * { box-sizing: border-box; }

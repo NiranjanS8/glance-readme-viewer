@@ -81,6 +81,19 @@
   let sidebarSearchActive = 0;
   let sidebarSearchTimer = null;
 
+  let readingSettings = { size: 100, width: 'default', spacing: 'default', focus: false,
+    ...window.api.initialReading };
+  let focusRestore = null;
+  const mermaidControllers = new WeakMap();
+  function applyReadingStyles() {
+    readingPane.style.setProperty('--reading-scale', String(readingSettings.size / 100));
+    readingPane.style.setProperty('--reading-width', { narrow: '600px', default: '720px', wide: '920px', full: 'none' }[readingSettings.width]);
+    readingPane.style.setProperty('--reading-leading', { compact: '1.5', default: '1.65', relaxed: '1.85' }[readingSettings.spacing]);
+    readingPane.dataset.readingWidth = readingSettings.width;
+    html.dataset.focus = String(readingSettings.focus);
+  }
+  applyReadingStyles();
+
   // ---------- Markdown setup ----------
 
   // Raw HTML passes through markdown-it so common README markup
@@ -492,6 +505,8 @@
     viewport.setAttribute('role', 'region');
     viewport.setAttribute('aria-label', 'Scrollable diagram');
     viewport.title = 'Ctrl + wheel or pinch to zoom; drag or scroll to pan';
+    const canvas = document.createElement('div');
+    canvas.className = 'mermaid-canvas';
     const controls = document.createElement('div');
     controls.className = 'mermaid-controls';
     controls.setAttribute('role', 'group');
@@ -521,8 +536,10 @@
       const centerX = viewport.scrollLeft + anchorX;
       const centerY = viewport.scrollTop + anchorY;
       scale = Math.max(0.05, Math.min(4, next));
-      svg.style.width = `${width * scale}px`;
-      svg.style.height = `${height * scale}px`;
+      canvas.style.width = `${width * scale / 16}em`;
+      canvas.style.height = `${height * scale / 16}em`;
+      svg.style.width = '100%';
+      svg.style.height = '100%';
       percentage.textContent = `${Math.round(scale * 100)}%`;
       out.disabled = scale <= 0.05;
       into.disabled = scale >= 4;
@@ -532,12 +549,15 @@
     }
     const out = button('zoom out', () => zoom(scale - 0.25));
     const into = button('zoom in', () => zoom(scale + 0.25));
-    const fit = button('fit', () => zoom(Math.min(1, viewport.clientWidth / width), true));
+    const fitScale = () => Math.min(1, (viewport.clientWidth || 720) / (width * readingSettings.size / 100));
+    const fit = button('fit', () => zoom(fitScale(), true));
     const reset = button('reset', () => zoom(1, true));
     controls.append(out, percentage, into, fit, reset);
-    viewport.appendChild(svg);
+    canvas.appendChild(svg);
+    viewport.appendChild(canvas);
     block.replaceChildren(controls, viewport);
-    zoom(saved?.scale || Math.min(1, (viewport.clientWidth || 720) / width), true);
+    zoom(saved?.scale || fitScale(), true);
+    mermaidControllers.set(block, { fit: () => zoom(fitScale(), true) });
     // The first document render happens while the article is still hidden.
     // Measure and restore scrolling after showDocument makes it visible.
     requestAnimationFrame(() => {
@@ -547,7 +567,7 @@
         viewport.scrollTop = saved.top;
         remember();
       } else if (viewport.clientWidth) {
-        zoom(Math.min(1, viewport.clientWidth / width), true);
+        zoom(fitScale(), true);
       }
     });
     viewport.addEventListener('scroll', remember, { passive: true });
@@ -838,6 +858,7 @@
   }
 
   async function renderMarkdownContent(source) {
+    heldReadingAnchor = null;
     const generation = ++renderGeneration;
     const normalized = normalizeMarkdown(source);
     await Promise.all([
@@ -2081,6 +2102,7 @@
   }
 
   function showSearchView() {
+    if (readingSettings.focus) sidebar.classList.add('focus-search');
     if (sidebar.hidden) {
       sidebar.hidden = false;
       showSidebarBtn.hidden = true;
@@ -2091,6 +2113,7 @@
   }
 
   function hideSearchView() {
+    sidebar.classList.remove('focus-search');
     searchView.hidden = true;
     fileList.hidden = false;
     syncSearchTrigger();
@@ -2353,7 +2376,7 @@
   const tocPanel = document.getElementById('toc');
   const tocList = document.getElementById('tocList');
 
-  let tocEnabled = true; // View > Table of Contents
+  let tocEnabled = window.api.initialReading?.tocEnabled !== false; // View > Table of Contents
   let tocHeadings = []; // heading elements, in document order
   let tocEntries = new Map(); // heading -> its link
   let tocActive = null;
@@ -2382,7 +2405,7 @@
     tocActive = heading;
     const entry = tocEntries.get(heading);
     entry.setAttribute('aria-current', 'location');
-    entry.scrollIntoView({ block: 'nearest' });
+    if (!readingSettings.focus) entry.scrollIntoView({ block: 'nearest' });
   }
 
   function scrollToAnchor(anchor) {
@@ -2555,6 +2578,129 @@
     findQuery = findInput.value;
     refreshFind({ reset: true, scroll: true });
   });
+
+  // ---------- Reading preferences and focus mode ----------
+  const readingNotice = document.getElementById('readingNotice');
+  let readingNoticeTimer;
+  let heldReadingAnchor = null;
+  let readingRestoreFrame = 0;
+  let expectedReadingTop = null;
+
+  function restoreReadingLayout() {
+    if (readingRestoreFrame) return;
+    readingRestoreFrame = requestAnimationFrame(() => {
+      readingRestoreFrame = 0;
+      ReadingPosition.restore(readingPane, heldReadingAnchor);
+      expectedReadingTop = readingPane.scrollTop;
+      startTocSpy();
+      syncTocActive();
+      if (findOpen) refreshFind({ scroll: false });
+    });
+  }
+
+  function captureReadingLayout() {
+    // Several shortcut events may arrive before the pending layout frame.
+    if (!readingRestoreFrame) heldReadingAnchor = ReadingPosition.capture(readingPane, markdownBody);
+  }
+
+  function refitReadingDiagrams() {
+    markdownBody.querySelectorAll('.mermaid-block').forEach((block) => mermaidControllers.get(block)?.fit());
+  }
+
+  function rememberFocusChrome() {
+    focusRestore = { sidebarHidden: sidebar.hidden, showButtonHidden: showSidebarBtn.hidden, tocEnabled };
+    if (!searchView.hidden) sidebar.classList.add('focus-search');
+  }
+  if (readingSettings.focus) rememberFocusChrome();
+
+  window.api.onReadingChanged((next) => {
+    captureReadingLayout();
+    const widthChanged = next.width !== readingSettings.width || next.focus !== readingSettings.focus;
+    if (next.focus && !readingSettings.focus) rememberFocusChrome();
+    if (!next.focus && readingSettings.focus && focusRestore) {
+      sidebar.hidden = focusRestore.sidebarHidden;
+      showSidebarBtn.hidden = focusRestore.showButtonHidden;
+      if (tocEnabled !== focusRestore.tocEnabled) window.api.setTocEnabled(focusRestore.tocEnabled);
+      tocEnabled = focusRestore.tocEnabled;
+      sidebar.classList.remove('focus-search');
+      focusRestore = null;
+    }
+    readingSettings = next;
+    applyReadingStyles();
+    syncTocVisibility();
+    if (widthChanged) refitReadingDiagrams();
+    restoreReadingLayout();
+    if ((sidebar.hidden && sidebar.contains(document.activeElement)) ||
+        (next.focus && (sidebar.contains(document.activeElement) && searchView.hidden ||
+        topbarEl.contains(document.activeElement) || tocPanel.contains(document.activeElement)))) {
+      readingPane.focus({ preventScroll: true });
+    }
+    if (next.announce) {
+      clearTimeout(readingNoticeTimer);
+      readingNotice.textContent = `Text size ${next.size}%`;
+      readingNotice.hidden = false;
+      readingNoticeTimer = setTimeout(() => { readingNotice.hidden = true; }, 1200);
+    }
+  });
+
+  // Keep the chosen block anchored when images above it finish loading. A user
+  // scroll selects a new anchor, so subsequent reflows never drag them back.
+  readingPane.addEventListener('scroll', () => {
+    if (readingRestoreFrame) return;
+    if (expectedReadingTop !== null && Math.abs(readingPane.scrollTop - expectedReadingTop) < 1) {
+      expectedReadingTop = null;
+      return;
+    }
+    expectedReadingTop = null;
+    if (heldReadingAnchor) heldReadingAnchor = ReadingPosition.capture(readingPane, markdownBody);
+  }, { passive: true });
+  const readingResizeObserver = new ResizeObserver(() => {
+    if (heldReadingAnchor && !markdownBody.hidden && (!heldReadingAnchor.element || heldReadingAnchor.element.isConnected)) {
+      restoreReadingLayout();
+    }
+  });
+  readingResizeObserver.observe(markdownBody);
+  readingResizeObserver.observe(readingPane);
+  markdownBody.addEventListener('load', () => { if (heldReadingAnchor) restoreReadingLayout(); }, true);
+
+  let readingWheelDelta = 0;
+  let readingWheelTime = 0;
+  readingPane.addEventListener('wheel', (event) => {
+    if (!(event.ctrlKey || event.metaKey) || event.target.closest('.mermaid-viewport')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const now = performance.now();
+    if (now - readingWheelTime > 180 || Math.sign(readingWheelDelta) !== Math.sign(event.deltaY)) readingWheelDelta = 0;
+    readingWheelTime = now;
+    readingWheelDelta += event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? readingPane.clientHeight : 1);
+    if (Math.abs(readingWheelDelta) >= 40) {
+      window.api.changeReading(readingWheelDelta < 0 ? 'larger' : 'smaller');
+      readingWheelDelta = 0;
+    }
+  }, { passive: false });
+  // Suppress Chromium's page zoom over UI chrome without changing its size.
+  window.addEventListener('wheel', (event) => {
+    if (event.ctrlKey || event.metaKey) event.preventDefault();
+  }, { passive: false });
+
+  // Quick Open's capture handler runs first. Other temporary surfaces consume
+  // Escape before focus mode, regardless of where focus has moved inside them.
+  window.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    const focusedNotice = document.activeElement.closest?.('.notice:not([hidden])');
+    if (focusedNotice) {
+      focusedNotice.hidden = true;
+      readingPane.focus({ preventScroll: true });
+    } else if (findOpen) closeFindBar();
+    else if (!searchView.hidden && (!readingSettings.focus || sidebar.classList.contains('focus-search'))) closeSidebarSearch();
+    else if (!helpView.hidden) closeHelp();
+    else if (!readingNotice.hidden) readingNotice.hidden = true;
+    else if (!exportNotice.hidden) exportNotice.hidden = true;
+    else if (readingSettings.focus) window.api.changeReading('focus-off');
+    else return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
 
   // Ctrl/Cmd+F finds in the document. Adding Shift opens sidebar search:
   // the folder when one is open, otherwise the files opened this session.

@@ -47,6 +47,8 @@
     "files": [
       "!node_modules/**",
       "main.js",
+      "reading-settings.js",
+      "reading-position.js",
       "editor.js",
       "export.js",
       "export-assets.js",

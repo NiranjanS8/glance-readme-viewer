@@ -122,9 +122,40 @@ explains the error and Glance leaves no partial output file.
 - `Ctrl/Cmd+T` switches between the light and dark themes. The first launch
   follows the operating system; after that, Glance remembers your choice.
 - `Ctrl/Cmd+B` hides or shows the sidebar.
-- `Ctrl/Cmd+=`, `Ctrl/Cmd+-`, and `Ctrl/Cmd+0` zoom in, zoom out, and return to
-  actual size.
 - `F11` toggles full screen.
+
+## Reading controls (Windows)
+
+**View > Reading** changes the document without resizing the sidebar, header,
+contents rail, search fields, or notices.
+
+- **Larger Text** (`Ctrl+=` or `Ctrl+Plus`) and **Smaller Text** (`Ctrl+-`)
+  change text size in 10% steps, from 80% to 200%. `Ctrl+0` resets it to 100%.
+  Hold `Ctrl` and use the mouse wheel over the reading pane for the same
+  control. Over a Mermaid diagram, this gesture keeps its diagram-only zoom.
+  A brief notice shows the new percentage.
+- **Width** offers Narrow (600px), Default (720px), Wide (920px), and Full.
+  Full uses the available pane with 48px side padding. Smaller windows constrain
+  the column to the space available. Wide code and tables still scroll inside
+  their containers.
+- **Line Spacing** offers Compact (1.5), Default (1.65), and Relaxed (1.85) for
+  prose. Headings, code, and tables keep their own spacing.
+
+Text size, width, and line spacing are saved for the next launch. **Reset
+Reading Settings** restores their defaults and exits focus mode. These
+controls replace the old window-wide zoom shortcuts. Print and export always
+use their own default size, width, and spacing.
+
+**View > Focus Mode** (`Ctrl+Alt+F`) hides the sidebar, header, and contents
+rail. Quick Open, find, search, history, theme, and reading shortcuts still
+work. Search opens over the document while focus mode is active. `Esc` closes
+an open search, find, Quick Open, help, or temporary notice first; when none
+is open, it exits focus mode. The sidebar and contents preference return to
+their previous states. Focus mode resets when Glance is launched again.
+
+Reading changes retain the block at the top of the viewport, including when
+images above it load later. Width changes refit diagrams without rendering
+them again, and text-size changes also scale math and diagrams.
 
 ## Live reload
 
@@ -231,7 +262,8 @@ boundary while it is open.
 | Toggle contents | `Ctrl/Cmd+Shift+O` |
 | Toggle live reload | `Ctrl/Cmd+Shift+L` |
 | Switch to the nth file | `Ctrl/Cmd+1` through `Ctrl/Cmd+9` |
-| Zoom in / out / reset | `Ctrl/Cmd+=` / `Ctrl/Cmd+-` / `Ctrl/Cmd+0` |
+| Larger / smaller / reset text (Windows) | `Ctrl+=` or `Ctrl+Plus` / `Ctrl+-` / `Ctrl+0` |
+| Focus mode (Windows) | `Ctrl+Alt+F` |
 | Reload the app | `Ctrl/Cmd+R` |
 | Full screen | `F11` |
 | Help | `F1` |
