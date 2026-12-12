@@ -1,6 +1,6 @@
 {
   "name": "glance-readme-viewer",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Glance — lightweight README viewer desktop app",
   "main": "main.js",
   "author": "NiranjanS8",
@@ -34,7 +34,8 @@
     "markdown-it-emoji": "3.1.0",
     "markdown-it-footnote": "4.0.0",
     "markdown-it-texmath": "1.0.0",
-    "mermaid": "11.12.3"
+    "mermaid": "11.12.3",
+    "js-yaml": "4.3.2"
   },
   "devDependencies": {
     "electron": "^33.0.0",
@@ -82,7 +83,13 @@
       "vendor/fonts/**/*",
       "node_modules/dompurify/dist/**",
       "node_modules/chokidar/**",
-      "node_modules/readdirp/**"
+      "node_modules/readdirp/**",
+      "document-metadata.js",
+      "docs-ui.js",
+      "link-index.js",
+      "link-index-worker.js",
+      "node_modules/js-yaml/dist/js-yaml.min.js",
+      "node_modules/js-yaml/LICENSE"
     ],
     "fileAssociations": [
       {

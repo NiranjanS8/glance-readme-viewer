@@ -1,5 +1,6 @@
 /* Shared by the app, the isolated PDF/print document, and standalone HTML. */
 @media print {
+  .frontmatter, .backlinks, .links-view, .link-location-hint { display: none !important; }
   :root, html[data-theme] {
     --reading-scale: 1; --reading-width: none; --reading-leading: 1.5;
     --bg: #FFFFFF; --bg-elevated: #FFFFFF; --text: #211F1C;

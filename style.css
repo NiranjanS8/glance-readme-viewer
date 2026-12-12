@@ -1113,6 +1113,39 @@ body.dragging .reading {
   background-color: color-mix(in srgb, var(--accent) 40%, transparent);
 }
 
+::highlight(glance-link-target) {
+  background-color: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+.frontmatter, .backlinks, .links-view, .export-metadata {
+  font: 13px/1.65 var(--font-mono);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.frontmatter { border-bottom: 1px solid var(--border); margin-bottom: 24px; padding-bottom: 12px; }
+.frontmatter button, .backlinks button, .links-view button {
+  appearance: none; border: 0; padding: 4px 0; background: none; box-shadow: none;
+  font: inherit; color: var(--text); text-align: left; cursor: pointer;
+}
+.frontmatter .frontmatter-toggle, .frontmatter dt, .docs-label, #linksSummary, #copyLinkReport {
+  color: var(--text-muted);
+}
+.frontmatter button:hover, .backlinks button:hover, .links-view button:hover { color: var(--text-muted); background: none; }
+.frontmatter .frontmatter-toggle:hover, #copyLinkReport:hover { color: var(--text); }
+.frontmatter-row { display: grid; grid-template-columns: minmax(60px, 1fr) minmax(0, 3fr); gap: 12px; }
+.frontmatter dd, .frontmatter dl { margin: 0; }
+.frontmatter-values { padding-top: 12px; }
+.frontmatter dd dl { padding-left: 12px; }
+.backlinks { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--border); }
+.backlinks ul, .links-view ul { list-style: none; margin: 0; padding: 0; }
+.backlinks button, .links-view button { width: 100%; }
+.links-view { min-height: 0; overflow: auto; padding: 12px 16px; }
+.links-source { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 8px; }
+.links-view button:focus-visible, .frontmatter button:focus-visible, .backlinks button:focus-visible {
+  outline: 1px solid var(--border); outline-offset: 2px;
+}
+.export-metadata { margin-bottom: 24px; color: var(--text-muted); }
+
 .reading::-webkit-scrollbar,
 .help-scroll::-webkit-scrollbar,
 .toc::-webkit-scrollbar,
@@ -1189,3 +1222,8 @@ body.dragging .reading {
   position: fixed; right: 24px; bottom: 20px; z-index: 120;
   margin: 0; background: var(--bg-elevated); font: 13px/1.5 var(--font-mono);
 }
+
+.frontmatter-toggle { display: block; width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+.links-view button[data-problem] { position: relative; padding-left: 14px; }
+.links-view button.is-active::before { content: "\25cf"; color: var(--accent); position: absolute; left: 0; }

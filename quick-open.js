@@ -47,14 +47,19 @@
     const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
     const results = [];
     for (const item of index) {
-      const result = words.length ? match(item, words) :
+      let result = words.length ? match(item, words) :
         { item, score: recent.has(item.filePath) ? recent.get(item.filePath) : -Infinity, positions: new Set() };
+      if (!result && words.length && item.metadata && words.every(word => {
+        let at = 0;
+        for (const char of word) { at = item.metadata.indexOf(char, at); if (at < 0) return false; at++; }
+        return true;
+      })) result = { item, score: -1000, positions: new Set(), metadataMatch: true };
       if (result) results.push(result);
     }
     results.sort((a, b) => b.score - a.score ||
       (a.item.lower < b.item.lower ? -1 : a.item.lower > b.item.lower ? 1 :
         a.item.path < b.item.path ? -1 : a.item.path > b.item.path ? 1 : 0));
-    return results.slice(0, 50).map((result) => words.length ? match(result.item, words, true) : result);
+    return results.slice(0, 50).map((result) => words.length && !result.metadataMatch ? match(result.item, words, true) : result);
   }
   const api = { entry, search };
   if (typeof module !== 'undefined') module.exports = api;

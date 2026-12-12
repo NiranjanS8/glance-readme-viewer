@@ -3,6 +3,12 @@
 Glance is a local Markdown reader. It opens one file at a time, or a folder with
 a browsable tree, and renders the document without sending it anywhere.
 
+## Get new versions
+
+Use **Help > Get New Versions** to open the
+[Glance website](https://glance.niranjans.tech/) in your browser and download a
+new version.
+
 ## Open something
 
 - Use **File > Open File...** (`Ctrl/Cmd+O`) to pick one or more Markdown files.
@@ -267,6 +273,40 @@ boundary while it is open.
 | Reload the app | `Ctrl/Cmd+R` |
 | Full screen | `F11` |
 | Help | `F1` |
+
+## Frontmatter and docs folders
+
+YAML frontmatter starts with `---` on the first line and ends with `---` or
+`...`. Glance shows a quiet summary of the title, date, and up to three tags.
+Click the summary, or focus it and press Enter, to show all values. Long values
+have a **show more** action. The expanded preference is remembered. Find can
+expand metadata temporarily while its current match is inside the block.
+
+The frontmatter title appears with the filename in the window title. Quick Open
+also matches titles and tags, after filename matches. Folder search includes the
+original frontmatter text. Invalid YAML appears as a code block with a notice.
+Frontmatter is limited to 32KB; custom YAML tags and anchors are not accepted.
+Unclosed blocks, TOML, and JSON are treated as ordinary document content.
+
+At the bottom of a folder-mode document, **linked from** lists other Markdown
+files linking to it. A repeated source shows its link count. Click a row to open
+the source at the link line; Back returns to the document you were reading.
+There is no backlinks section for single-file mode or files with no backlinks.
+
+Use **Tools > Check Links** (`Ctrl+Alt+L`) for the **links** sidebar view. It checks
+local Markdown links, anchors, images, path casing, and directories without a
+README. Paths outside the open root are reported without being read. External
+URLs are never requested. Use Up/Down and Enter to navigate results, **copy
+report** for a plain text report, and Esc to return to the document.
+
+The index shares the folder tree's exclusions and refreshes with live reload.
+It caches unchanged documents and skips unreadable files or files over 2MB.
+Single-file mode checks only the open document's outgoing links; target headings
+inside its allowed directory are checked on demand. A target that cannot be
+indexed due to exclusions or size is not checked for heading validity.
+
+Backlinks are excluded from print and export. Frontmatter does not print;
+HTML/PDF export includes a small title/date/tags block when title or date exists.
 
 ## Troubleshooting
 

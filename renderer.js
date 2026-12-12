@@ -94,6 +94,15 @@
   }
   applyReadingStyles();
 
+  const docs = createDocsUI({ body: markdownBody, pane: readingPane, sidebar, fileList, searchView,
+    getCurrent: () => current, navigate: navigateTo, notice: setLinkNotice,
+    refreshFind: () => { if (findOpen) refreshFind({ scroll: false }); },
+    showFiles: hideSearchView,
+    showSidebar: () => { sidebar.hidden = false; showSidebarBtn.hidden = true;
+      if (readingSettings.focus) sidebar.classList.add('focus-search'); },
+    indexChanged: () => rebuildQuickIndex()
+  });
+
   // ---------- Markdown setup ----------
 
   // Raw HTML passes through markdown-it so common README markup
@@ -124,16 +133,12 @@
   // document property (id="title", id="links", id="scripts", ...), so every
   // heading also carries its slug in a data attribute, restored after
   // sanitizing.
-  function headingSlug(text) {
-    return String(text)
-      .trim()
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N} _-]/gu, '')
-      .replace(/ /g, '-');
-  }
+  const headingSlug = DocumentMetadata.slug;
+  md.use(DocumentMetadata.sourceLines);
 
   md.use(markdownItAnchor, {
     slugify: headingSlug,
+    getTokensText: DocumentMetadata.headingText,
     callback: (token, { slug }) => token.attrSet('data-anchor', slug)
   });
 
@@ -860,7 +865,8 @@
   async function renderMarkdownContent(source) {
     heldReadingAnchor = null;
     const generation = ++renderGeneration;
-    const normalized = normalizeMarkdown(source);
+    const parsedFrontmatter = DocumentMetadata.frontmatter(source);
+    const normalized = normalizeMarkdown(parsedFrontmatter.body);
     await Promise.all([
       sourceHasMath(normalized) ? ensureMath() : null,
       sourceHasMermaid(normalized) ? ensureMermaid() : null
@@ -870,6 +876,7 @@
     const raw = md.render(normalized);
     const clean = DOMPurify.sanitize(raw, MARKDOWN_SANITIZE);
     markdownBody.innerHTML = clean;
+    docs.renderFrontmatter(parsedFrontmatter);
 
     // A mermaid fence nested in a blockquote or list may not match the cheap
     // source preflight above. The rendered code block is authoritative.
@@ -948,6 +955,7 @@
     addCopyButtons();
     await scheduleMermaidRender();
     if (generation !== renderGeneration) return false;
+    docs.renderBacklinks();
     return true;
   }
 
@@ -958,6 +966,7 @@
       let pending;
       do { pending = documentRenderWork; await pending; } while (pending !== documentRenderWork);
       const clone = markdownBody.cloneNode(true);
+      docs.exportMetadata(clone);
       clone.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach((heading) => {
         if (heading.id) heading.dataset.exportAnchor = heading.id;
       });
@@ -1150,10 +1159,10 @@
       acceptNode(node) {
         if (!node.nodeValue) return NodeFilter.FILTER_REJECT;
         const parent = node.parentElement;
-        if (!parent || parent.closest('.find-bar, button, .mermaid-block, svg, .katex-mathml')) {
+        if (!parent || parent.closest('.find-bar, button, .backlinks, .mermaid-block, svg, .katex-mathml')) {
           return NodeFilter.FILTER_REJECT;
         }
-        return isVisible(parent) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+        return (parent.closest('.frontmatter-values') || isVisible(parent)) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
       }
     });
 
@@ -1182,6 +1191,7 @@
   }
 
   function paintFindHighlights() {
+    docs.findSelection(findMatches[findCurrent]);
     if (!highlightsSupported) return;
     clearFindHighlights();
     if (findMatches.length === 0) return;
@@ -1249,6 +1259,7 @@
     clearTimeout(findTimer);
     findTimer = null;
     findOpen = false;
+    docs.findSelection(null);
     findBar.hidden = true;
     findMatches = [];
     findCurrent = -1;
@@ -1347,6 +1358,10 @@
       const paths = new Set([...sessionFiles.map((entry) => quickPathKey(entry.filePath)), ...quickRecent.keys()]);
       quickIndex = [...paths].filter((value) => !quickForgotten.has(value) && /\.(md|markdown|mdown)$/i.test(value))
         .map((value) => QuickOpen.entry(value));
+    }
+    for (const item of quickIndex) {
+      const meta = docs.metadataFor(folder ? item.path : basename(item.filePath));
+      item.metadata = meta ? `${meta.title} ${meta.tags}`.toLowerCase() : '';
     }
     if (!quickOpen.hidden) renderQuickResults();
   }
@@ -1649,7 +1664,7 @@
     markdownBody.hidden = false;
     buildToc();
     setStaleNotice(false);
-    setLinkNotice(null);
+    setLinkNotice(docs.frontmatterError() ? 'Frontmatter could not be parsed' : null);
     if (mode === 'folder' && relativePath) expandAncestors(relativePath);
     renderSidebar({ reveal: true });
 
@@ -2102,6 +2117,7 @@
   }
 
   function showSearchView() {
+    docs.hideLinks();
     if (readingSettings.focus) sidebar.classList.add('focus-search');
     if (sidebar.hidden) {
       sidebar.hidden = false;
@@ -2113,6 +2129,7 @@
   }
 
   function hideSearchView() {
+    docs.hideLinks();
     sidebar.classList.remove('focus-search');
     searchView.hidden = true;
     fileList.hidden = false;
@@ -2692,6 +2709,7 @@
       focusedNotice.hidden = true;
       readingPane.focus({ preventScroll: true });
     } else if (findOpen) closeFindBar();
+    else if (docs.closeLinks()) { /* links consumed Escape */ }
     else if (!searchView.hidden && (!readingSettings.focus || sidebar.classList.contains('focus-search'))) closeSidebarSearch();
     else if (!helpView.hidden) closeHelp();
     else if (!readingNotice.hidden) readingNotice.hidden = true;

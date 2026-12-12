@@ -62,6 +62,9 @@ test('uncapped folder scan, deep paths, guarded reads and real watcher changes',
     await fs.writeFile(path.join(deep, 'added.md'), '');
     await waitForChange(before);
     before = changes;
+    await fs.writeFile(path.join(deep, 'added.md'), '# Changed content');
+    await waitForChange(before);
+    before = changes;
     await fs.rename(path.join(deep, 'added.md'), path.join(deep, 'renamed.md'));
     await waitForChange(before);
     before = changes;

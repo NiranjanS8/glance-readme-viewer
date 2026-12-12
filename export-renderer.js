@@ -21,6 +21,7 @@
     const payload = await bridge.load();
     // Reapply exactly the app's Markdown sanitizer to the rendered snapshot.
     body.innerHTML = DOMPurify.sanitize(payload.html, DocumentSafety.markdown);
+    if (payload.kind === 'print') body.querySelectorAll('.export-metadata').forEach(node => node.remove());
     body.querySelectorAll('button,script,iframe,object,embed,form,style,link,meta,base').forEach((node) => node.remove());
     body.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach((heading) => {
       if (heading.dataset.exportAnchor) heading.id = heading.dataset.exportAnchor;

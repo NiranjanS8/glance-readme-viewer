@@ -98,9 +98,11 @@ function createTreeWatcher({ onChange }) {
   let watcher = null;
   let watchedRoot = null;
   let timer = null;
+  let contentTimer = null;
 
   function stop() {
     clearTimeout(timer);
+    clearTimeout(contentTimer);
     timer = null;
     watchedRoot = null;
     if (!watcher) return;
@@ -128,6 +130,10 @@ function createTreeWatcher({ onChange }) {
         if (watchedRoot) onChange({ root: watchedRoot });
       }, TREE_DEBOUNCE_MS);
     };
+    watcher.on('change', () => {
+      clearTimeout(contentTimer);
+      contentTimer = setTimeout(() => { if (watchedRoot) onChange({ root: watchedRoot, contentOnly: true }); }, TREE_DEBOUNCE_MS);
+    });
     watcher.on('add', schedule);
     watcher.on('unlink', schedule);
     watcher.on('addDir', schedule);

@@ -194,3 +194,22 @@ test('reading controls replace whole-window zoom and validate IPC commands', () 
   assert.equal(h.messages.at(-1)[1].size, 100);
   assert.equal(h.messages.at(-1)[1].focus, false);
 });
+
+test('docs IPC rejects foreign senders, subframes, arbitrary paths and invalid preferences', async () => {
+  const h = mainHarness();
+  h.webContents.mainFrame = {};
+  const event = { sender: h.webContents, senderFrame: h.webContents.mainFrame };
+  assert.equal(h.handlers.get('links:get')({ sender: {} }), null);
+  assert.equal(h.handlers.get('links:get')({ sender: h.webContents, senderFrame: {} }), null);
+  assert.equal(h.handlers.get('frontmatter:get')(event), false);
+  h.handlers.get('frontmatter:set')({ sender: {} }, true);
+  h.handlers.get('frontmatter:set')(event, 'true');
+  assert.equal(h.handlers.get('frontmatter:get')(event), false);
+  h.handlers.get('frontmatter:set')(event, true);
+  assert.equal(h.handlers.get('frontmatter:get')(event), true);
+  assert.equal(await h.handlers.get('links:open')(event, { file: '../outside.md', line: 1 }), null);
+  assert.equal(h.menu().getMenuItemById('checkLinks').accelerator, 'CmdOrCtrl+Alt+L');
+  assert.equal(h.menu().getMenuItemById('checkLinks').enabled, false);
+  h.actions.setActiveFile('C:\\docs\\file.md');
+  assert.equal(h.menu().getMenuItemById('checkLinks').enabled, true);
+});

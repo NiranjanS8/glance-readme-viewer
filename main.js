@@ -1,5 +1,6 @@
 const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, net, protocol, shell } = require('electron');
 const path = require('path');
+const { Worker } = require('worker_threads');
 const { pathToFileURL } = require('url');
 const fs = require('fs/promises');
 const { createFileWatcher } = require('./watcher');
@@ -39,6 +40,7 @@ let folderFiles = [];
 let folderTruncated = false;
 let folderLimit = 0;
 let settings = {
+  frontmatterOpen: false,
   reading: { ...DEFAULT_READING },
   liveReload: true,
   tableOfContents: true,
@@ -134,6 +136,8 @@ function createWindow() {
   const createdWindow = mainWindow;
   mainWindow.on('closed', () => {
     exporter.dispose();
+    clearTimeout(linkTimer); linkSequence++;
+    linkWorker?.terminate(); linkWorker = null;
     rendererReady = false;
     fileWatcher.stop();
     treeWatcher.stop();
@@ -182,6 +186,7 @@ const fileWatcher = createFileWatcher({
   onChange: ({ filePath, content }) => {
     if (!mainWindow || filePath !== activeFilePath) return;
     mainWindow.webContents.send('file:changed', { filePath, content });
+    scheduleLinkIndex();
   },
   onMissing: ({ filePath }) => {
     if (!mainWindow || filePath !== activeFilePath) return;
@@ -199,6 +204,7 @@ async function refreshFolderIndex(root = folderRoot) {
   folderFiles = scanned.files;
   folderTruncated = scanned.truncated;
   folderLimit = scanned.limit;
+  scheduleLinkIndex();
   if (!mainWindow) return;
   mainWindow.webContents.send('folder:changed', {
     name: folderName,
@@ -209,7 +215,7 @@ async function refreshFolderIndex(root = folderRoot) {
   });
 }
 const treeWatcher = createTreeWatcher({
-  onChange: ({ root }) => refreshFolderIndex(root)
+  onChange: ({ root, contentOnly }) => contentOnly ? scheduleLinkIndex() : refreshFolderIndex(root)
 });
 
 // --- Live reload preference, kept in userData/settings.json ---
@@ -226,6 +232,7 @@ async function loadSettings() {
     // first launch, or a settings file we cannot use
   }
   settings = {
+    frontmatterOpen: stored.frontmatterOpen === true,
     reading: normalizeReading(stored.reading),
     liveReload: stored.liveReload !== false,
     tableOfContents: stored.tableOfContents !== false,
@@ -303,6 +310,8 @@ function editorNotice(message) {
 
 function syncEditorMenu() {
   const menu = Menu.getApplicationMenu();
+  const checkLinks = menu?.getMenuItemById('checkLinks');
+  if (checkLinks) checkLinks.enabled = Boolean(activeFilePath || folderRoot);
   const open = menu?.getMenuItemById('openInEditor');
   const editor = settings.editorPath ? describeEditor(settings.editorPath) : detectedEditor;
   if (open) open.label = editor ? `Open in Editor (${editor.name})` : 'Open in Editor';
@@ -421,6 +430,7 @@ async function readDocument(filePath, { root, folder, name, relative }) {
     treeWatcher.stop();
   }
   setActiveFile(filePath);
+  scheduleLinkIndex();
   return {
     mode: folderRoot ? 'folder' : 'single',
     filePath,
@@ -568,6 +578,7 @@ async function openFolder(candidate, preferredFile = null) {
   folderFiles = scanned.files;
   folderTruncated = scanned.truncated;
   folderLimit = scanned.limit;
+  scheduleLinkIndex();
   activeFilePath = null;
   editorRequest = null;
   editorRequestId += 1;
@@ -1174,6 +1185,11 @@ function buildMenu() {
       ]
     },
     {
+      label: 'Tools',
+      submenu: [{ id: 'checkLinks', label: 'Check Links', enabled: Boolean(activeFilePath || folderRoot), accelerator: 'CmdOrCtrl+Alt+L',
+        click: () => { mainWindow?.webContents.send('links:show'); scheduleLinkIndex(); } }]
+    },
+    {
       label: 'Help',
       submenu: [
         {
@@ -1185,6 +1201,10 @@ function buildMenu() {
           }
         },
         { type: 'separator' },
+        {
+          label: 'Get New Versions',
+          click: () => { void shell.openExternal('https://glance.niranjans.tech/').catch(() => {}); }
+        },
         {
           label: 'About Glance',
           click: async () => {
@@ -1330,6 +1350,57 @@ ipcMain.handle('path:open', async (_event, candidate) => {
   return { status: 'ok' };
 });
 
+
+// Worker owns parsing and filesystem checks. Its inputs come only from main's
+// cached folder scan; renderer requests cannot supply a root or a path.
+let linkWorker = null, linkTimer = null, linkSequence = 0;
+let linkSnapshot = { problems: [], backlinks: {}, metadata: {}, skipped: [], checking: false };
+function validDocsSender(event) {
+  return !!mainWindow && event.sender === mainWindow.webContents && event.senderFrame === mainWindow.webContents.mainFrame;
+}
+function scheduleLinkIndex() {
+  clearTimeout(linkTimer);
+  const id = ++linkSequence;
+  if (linkSnapshot.root !== allowedRoot || linkSnapshot.single !== !folderRoot) {
+    linkSnapshot = { root: allowedRoot, single: !folderRoot, problems: [], backlinks: {}, metadata: {}, skipped: [] };
+  }
+  linkSnapshot = { ...linkSnapshot, checking: true };
+  mainWindow?.webContents.send('links:changed', linkSnapshot);
+  linkTimer = setTimeout(() => {
+    if (!allowedRoot || (!folderRoot && !activeFilePath)) return;
+    if (!linkWorker) {
+      linkWorker = new Worker(path.join(__dirname, 'link-index-worker.js'));
+      linkWorker.on('message', (message) => {
+        if (message.id !== linkSequence) return;
+        linkSnapshot = message.result ? { ...message.result, checking: false } : { ...linkSnapshot, checking: false, error: message.error };
+        mainWindow?.webContents.send('links:changed', linkSnapshot);
+      });
+      linkWorker.on('error', () => {
+        linkWorker = null;
+        linkSnapshot = { ...linkSnapshot, checking: false, error: 'Could not check links' };
+        mainWindow?.webContents.send('links:changed', linkSnapshot);
+      });
+    }
+    linkWorker.postMessage({ id, root: allowedRoot, single: !folderRoot,
+      files: folderRoot ? folderFiles : [toPosix(path.relative(allowedRoot, activeFilePath))] });
+  }, 300);
+}
+ipcMain.handle('links:get', (event) => validDocsSender(event) ? linkSnapshot : null);
+ipcMain.handle('frontmatter:get', (event) => validDocsSender(event) && settings.frontmatterOpen);
+ipcMain.on('frontmatter:set', (event, open) => {
+  if (!validDocsSender(event) || typeof open !== 'boolean') return;
+  settings.frontmatterOpen = open; saveSettings();
+});
+ipcMain.handle('links:open', async (event, payload) => {
+  if (!validDocsSender(event) || !payload || typeof payload.file !== 'string') return null;
+  const entries = [...linkSnapshot.problems, ...Object.values(linkSnapshot.backlinks).flat()];
+  if (!entries.some(row => row.file === payload.file && row.line === payload.line)) return null;
+  if (folderRoot) return openFolderFile(payload.file);
+  if (!activeFilePath) return null;
+  const safe = await guardPath(allowedRoot, activeFilePath);
+  return safe.ok ? openPath(safe.path) : null;
+});
+
 // --- IPC: a file picked from the folder tree ---
 ipcMain.handle('folder:file', async (_event, relative) => {
   const result = await openFolderFile(relative);
@@ -1428,6 +1499,11 @@ ipcMain.on('session:save', (_event, paths) => {
 // --- IPC: renderer closed the active file from the session list ---
 ipcMain.on('file:closed', () => {
   activeFilePath = null;
+  if (!folderRoot) {
+    clearTimeout(linkTimer); linkSequence++;
+    linkSnapshot = { problems: [], backlinks: {}, metadata: {}, skipped: [], checking: false };
+    mainWindow?.webContents.send('links:changed', linkSnapshot);
+  }
   editorRequest = null;
   editorRequestId += 1;
   syncEditorMenu();

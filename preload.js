@@ -3,6 +3,20 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
+  getLinkIndex: () => ipcRenderer.invoke('links:get'),
+  getFrontmatterOpen: () => ipcRenderer.invoke('frontmatter:get'),
+  setFrontmatterOpen: (open) => ipcRenderer.send('frontmatter:set', open),
+  openIndexedLink: (file, line) => ipcRenderer.invoke('links:open', { file, line }),
+  onLinkIndex: (callback) => {
+    const listener = (_event, data) => callback(data);
+    ipcRenderer.on('links:changed', listener);
+    return () => ipcRenderer.removeListener('links:changed', listener);
+  },
+  onCheckLinks: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on('links:show', listener);
+    return () => ipcRenderer.removeListener('links:show', listener);
+  },
   initialReading: ipcRenderer.sendSync('reading:initial'),
   changeReading: (command) => ipcRenderer.send('reading:change', command),
   onReadingChanged: (callback) => {
