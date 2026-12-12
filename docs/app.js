@@ -5,14 +5,14 @@
   const REPO = 'NiranjanS8/glance-readme-viewer';
   const RELEASE = window.GLANCE_RELEASE || {};
   const FALLBACK_DOWNLOAD = {
-    version: RELEASE.version || 'v0.1.4',
+    version: RELEASE.version || 'v0.1.5',
     url:
       RELEASE.installerUrl ||
-      'https://github.com/NiranjanS8/glance-readme-viewer/releases/download/v0.1.4/Glance.Setup.0.1.4.exe',
-    size: RELEASE.size || 83820888,
+      'https://github.com/NiranjanS8/glance-readme-viewer/releases/download/v0.1.5/Glance.Setup.0.1.5.exe',
+    size: RELEASE.size || 83871572,
     checksum:
       RELEASE.checksum ||
-      '2F805E7EFA8A3C1676E5A497AC10601722D6B8422AFED33176A65465544FB317',
+      '0F0D5A95F07505F20CD461384B3E4A52691804F18DC5C902B526D5D697C0480D',
   };
 
   const root = document.documentElement;
@@ -24,7 +24,7 @@
   const hasDownloadTargets = Boolean(document.querySelector('[data-download], #checksum'));
 
   function formatSize(bytes) {
-    if (!Number.isFinite(bytes) || bytes <= 0) return '83.8 MB';
+    if (!Number.isFinite(bytes) || bytes <= 0) return '83.9 MB';
     return `${(bytes / 1000000).toFixed(1)} MB`;
   }
 

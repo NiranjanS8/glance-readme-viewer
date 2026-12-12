@@ -13,7 +13,7 @@
     <title>Glance Changelog</title>
     <meta
       name="description"
-      content="Release notes for Glance, a Markdown viewer for Windows. See what changed in v0.1.4, including folder and session fixes."
+      content="Release notes for Glance, a Markdown viewer for Windows. See what changed in v0.1.5, including reading controls, export, frontmatter, backlinks, and offline link checking."
     />
     <meta name="robots" content="index, follow" />
     <link rel="canonical" href="https://glance.niranjans.tech/changelog/" />
@@ -30,7 +30,7 @@
     <meta property="og:title" content="Glance Changelog" />
     <meta
       property="og:description"
-      content="Release notes for Glance, a Markdown viewer for Windows. See what changed in v0.1.4, including folder and session fixes."
+      content="Release notes for Glance, a Markdown viewer for Windows. See what changed in v0.1.5, including reading controls, export, frontmatter, backlinks, and offline link checking."
     />
     <meta property="og:image" content="https://glance.niranjans.tech/assets/og.png" />
     <meta property="og:image:width" content="1200" />
@@ -40,7 +40,7 @@
     <meta name="twitter:title" content="Glance Changelog" />
     <meta
       name="twitter:description"
-      content="Release notes for Glance, a Markdown viewer for Windows. See what changed in v0.1.4, including folder and session fixes."
+      content="Release notes for Glance, a Markdown viewer for Windows. See what changed in v0.1.5, including reading controls, export, frontmatter, backlinks, and offline link checking."
     />
     <meta name="twitter:image" content="https://glance.niranjans.tech/assets/og.png" />
     <meta name="twitter:image:alt" content="Glance, a Markdown and README viewer for Windows." />
@@ -94,7 +94,7 @@
 
         <div class="rail-note">
           <span>glance-readme-viewer</span>
-          <span class="rail-version" data-version>v0.1.4</span>
+          <span class="rail-version" data-version>v0.1.5</span>
         </div>
 
         <nav class="file-nav" aria-label="Site pages">
@@ -146,7 +146,7 @@
             <span class="document-dot" aria-hidden="true"></span>
             <span>changelog.md</span>
           </div>
-          <div class="document-meta">GLANCE / <span data-version>v0.1.4</span></div>
+          <div class="document-meta">GLANCE / <span data-version>v0.1.5</span></div>
         </div>
 
         <section class="section page-section">
@@ -157,13 +157,40 @@
           <header class="page-head">
             <h1>Changelog</h1>
             <p class="page-intro">
-              Release notes for Glance. The latest release is v0.1.4. For the full history and
+              Release notes for Glance. The latest release is v0.1.5. For the full history and
               installer assets, see the
               <a href="https://github.com/NiranjanS8/glance-readme-viewer/releases">GitHub releases page</a>.
             </p>
           </header>
 
           <div class="page-body">
+            <article class="release-entry">
+              <h2>v0.1.5</h2>
+              <p class="release-meta"><time datetime="2026-12-12">December 12, 2026</time></p>
+              <p>New ways to navigate, read, export, and maintain your documentation folders.</p>
+              <h3>Added</h3>
+              <ul>
+                <li>Quick Open with <code>Ctrl+P</code>, including matches on frontmatter titles and tags.</li>
+                <li>Open in Editor with <code>Ctrl+E</code>, near the heading you are reading.</li>
+                <li>PDF and standalone HTML export, plus printing with <code>Ctrl+Alt+P</code>.</li>
+                <li>Mermaid diagram zoom and pan using the mouse or touchpad.</li>
+                <li>Document text size, reading width, and line spacing controls.</li>
+                <li>Focus Mode with <code>Ctrl+Alt+F</code>, keeping your reading position.</li>
+                <li>Collapsible YAML frontmatter with remembered visibility.</li>
+                <li>Backlinks showing which files link to the current document.</li>
+                <li>Offline link checking with <code>Ctrl+Alt+L</code> for missing files, images, headings, and incorrect path casing.</li>
+                <li>A Help menu link to this site for new versions.</li>
+              </ul>
+              <p>The link index runs in a worker and refreshes with live reload. External URLs are not checked.</p>
+              <h3>Installer</h3>
+              <p>Windows x64 installer: <code>Glance.Setup.0.1.5.exe</code></p>
+              <p>SHA-256: <code>0F0D5A95F07505F20CD461384B3E4A52691804F18DC5C902B526D5D697C0480D</code></p>
+              <p>Size: 83,871,572 bytes.</p>
+              <p>The build is unsigned. Verify the installer using the SHA-256 value above.</p>
+              <p><a href="https://github.com/NiranjanS8/glance-readme-viewer/releases/tag/v0.1.5">Read the v0.1.5 release on GitHub</a>
+                or <a href="/#download">download the current Windows installer</a>.</p>
+            </article>
+
             <article class="release-entry">
               <h2>v0.1.4</h2>
               <p class="release-meta">
